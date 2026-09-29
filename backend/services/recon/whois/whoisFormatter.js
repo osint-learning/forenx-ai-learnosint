@@ -133,7 +133,11 @@ function formatWhois(data) {
             data.registrantName,
             data.registrant,
             data["Registrant Organization"],
-            data["Registrant Name"]
+            data["Registrant Name"],
+            data.organisation,
+            data.organization,
+            data["Organisation"],
+            data["Organization"]
         ),
     };
 }

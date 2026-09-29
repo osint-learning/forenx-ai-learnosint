@@ -1,4 +1,4 @@
-﻿const { getSecurityHeaders } = require("./recon/headerService");
+const { getSecurityHeaders } = require("./recon/headerService");
 const { getSSLInfo } = require("./recon/sslService");
 const { getRobotsInfo } = require("./recon/robotsService");
 const { fullScan } = require("./recon/scanManager");
@@ -12,7 +12,8 @@ const {
 } = require("./reconService");
 
 // Import Docker tool execution service
-const { executeDockerTool } = require("./dockerToolService");
+const { executeDockerTool, checkDockerHealth } = require("./dockerToolService");
+const axios = require("axios");
 
 // Import Web & API practice services
 const { runDnsdumpster } = require("./practice/dnsdumpsterService");
@@ -394,6 +395,30 @@ const practiceToolRegistry = {
         execute: async (target, args) => executeDockerTool("whatweb", args || [target], target),
         type: "docker",
     },
+    "cURL": {
+        command: "curl",
+        execute: async (target, args) => {
+            const health = checkDockerHealth();
+            if (health.available) {
+                return executeDockerTool("curl", args || [target], target);
+            }
+            return runCurlNative(target, args);
+        },
+        type: "service",
+        usage: "cURL Tool Help\nUsage: curl <url> [options]\nDescription: Inspect HTTP headers, response codes, and server directives.\nExample: curl -I https://example.com",
+    },
+    "curl": {
+        command: "curl",
+        execute: async (target, args) => {
+            const health = checkDockerHealth();
+            if (health.available) {
+                return executeDockerTool("curl", args || [target], target);
+            }
+            return runCurlNative(target, args);
+        },
+        type: "service",
+        usage: "cURL Tool Help\nUsage: curl <url> [options]\nDescription: Inspect HTTP headers, response codes, and server directives.\nExample: curl -I https://example.com",
+    },
     "Wappalyzer": {
         command: "wappalyzer",
         execute: async (target) => runWappalyzer(target),
@@ -622,4 +647,51 @@ const practiceToolRegistry = {
     },
 };
 
+async function runCurlNative(target, args = []) {
+    let cleanTarget = (target || "").trim();
+    if (!cleanTarget.startsWith("http://") && !cleanTarget.startsWith("https://")) {
+        cleanTarget = `https://${cleanTarget}`;
+    }
+    const isHead = args.some(a => a === "-I" || a === "--head" || a === "-i");
+    try {
+        const response = await axios({
+            method: isHead ? "HEAD" : "GET",
+            url: cleanTarget,
+            timeout: 12000,
+            validateStatus: () => true,
+            headers: {
+                "User-Agent": "curl/7.88.1 ForenX-AI-OSINT/1.0",
+                "Accept": "*/*",
+            },
+        });
+
+        const headerLines = Object.entries(response.headers)
+            .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`)
+            .join("\n");
+        const statusLine = `HTTP/1.1 ${response.status} ${response.statusText || "OK"}`;
+        
+        let bodyPreview = "";
+        if (!isHead && response.data) {
+            const rawBody = typeof response.data === "string" ? response.data : JSON.stringify(response.data);
+            bodyPreview = `\n\n${rawBody.slice(0, 600)}${rawBody.length > 600 ? "\n...[truncated]..." : ""}`;
+        }
+
+        const output = `${statusLine}\n${headerLines}${bodyPreview}`;
+        return {
+            stdout: output,
+            stderr: "",
+            rawOutput: output,
+            exitCode: 0,
+        };
+    } catch (err) {
+        return {
+            stdout: "",
+            stderr: `curl: (6) Could not resolve host: ${target} (${err.message})`,
+            rawOutput: `curl: (6) Could not resolve host: ${target}`,
+            exitCode: 6,
+        };
+    }
+}
+
 module.exports = practiceToolRegistry;
+

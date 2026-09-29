@@ -1,4 +1,5 @@
-﻿import React, { useState } from "react";
+import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Radar, Search, Send, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 
 import { GlassCard } from "../components/ui/GlassCard";
@@ -8,6 +9,7 @@ import { Badge } from "../components/ui/Badge";
 import { OsintService } from "../services/api";
 
 export const ReconEngine: React.FC = () => {
+  const navigate = useNavigate();
   const [targetInput, setTargetInput] = useState("");
   const [scannedTarget, setScannedTarget] = useState("");
 
@@ -73,12 +75,19 @@ export const ReconEngine: React.FC = () => {
       setIsSendingToInvestigate(true);
       setInvestigateStatus(null);
 
-      await OsintService.sendToInvestigation(scannedTarget, scanResult);
+      const res = await OsintService.sendToInvestigation(scannedTarget, scanResult);
+      const createdId = res?.data?._id || res?.data?.id || res?._id;
 
       setInvestigateStatus({
         type: "success",
-        message: "Recon result sent to Investigation successfully.",
+        message: "Recon result sent to Investigation successfully. Opening workspace...",
       });
+
+      if (createdId) {
+        setTimeout(() => {
+          navigate(`/investigations/${createdId}`);
+        }, 500);
+      }
     } catch (err: any) {
       setInvestigateStatus({
         type: "error",

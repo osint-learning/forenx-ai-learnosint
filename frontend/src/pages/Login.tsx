@@ -24,9 +24,15 @@ export function Login() {
   }, [user, navigate]);
 
   const handleSuccess = () => {
-    if (user?.role === 'admin') {
-      navigate("/admin", { replace: true });
-    } else {
+    try {
+      const stored = sessionStorage.getItem("user");
+      const activeUser = stored ? JSON.parse(stored) : user;
+      if (activeUser?.role === 'admin') {
+        navigate("/admin", { replace: true });
+      } else {
+        navigate("/dashboard", { replace: true });
+      }
+    } catch {
       navigate("/dashboard", { replace: true });
     }
   };

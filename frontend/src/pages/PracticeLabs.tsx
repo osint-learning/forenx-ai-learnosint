@@ -326,7 +326,7 @@ export const PracticeLabs: React.FC = () => {
   // RUN AI LAB EVALUATION
   // --------------------------------------------------
   const handleRunAiEvaluation = async () => {
-    if (!activeLab) return;
+    if (!activeLab || loadingAiEvaluation) return;
 
     try {
       setLoadingAiEvaluation(true);

@@ -298,7 +298,7 @@ const terminalCommand = asyncHandler(async (req, res) => {
         if (action !== registeredCommand) {
             return res.status(400).json({
                 success: false,
-                message: "Invalid command for this Practice Lab.",
+                message: `Command not allowed. In this session, only '${registeredCommand}' commands are permitted. Example: ${registeredCommand} ${target || 'example.com'}`,
                 practiceTool,
                 requiredCommand: registeredCommand,
             });

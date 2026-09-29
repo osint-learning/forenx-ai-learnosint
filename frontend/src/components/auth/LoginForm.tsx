@@ -49,7 +49,8 @@ export function LoginForm({ onSuccess, onNavigateToRegister }: LoginFormProps) {
     setIsLoading(true);
 
     try {
-        await login(email, password);
+        const cleanEmail = email.trim().toLowerCase();
+        await login(cleanEmail, password);
 
         setIsSuccess(true);
 
@@ -62,6 +63,7 @@ export function LoginForm({ onSuccess, onNavigateToRegister }: LoginFormProps) {
         setErrors({
         general:
             err?.response?.data?.message ||
+            err?.message ||
             "Authentication failed.",
         });
 
@@ -96,7 +98,7 @@ export function LoginForm({ onSuccess, onNavigateToRegister }: LoginFormProps) {
 
           {/* Email Field */}
           <div className="space-y-2">
-            <label className="block text-xs font-mono text-[#7efeff] uppercase tracking-widest font-bold">
+            <label htmlFor="login-email" className="block text-xs font-mono text-[#7efeff] uppercase tracking-widest font-bold">
               Operator Identifier
             </label>
             <div className="relative group">
@@ -104,7 +106,13 @@ export function LoginForm({ onSuccess, onNavigateToRegister }: LoginFormProps) {
                 <Mail className="w-4.5 h-4.5" />
               </span>
               <input
+                id="login-email"
+                name="email"
                 type="email"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 placeholder="email@forenxai.org"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -124,7 +132,7 @@ export function LoginForm({ onSuccess, onNavigateToRegister }: LoginFormProps) {
           {/* Password Field */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="block text-xs font-mono text-[#7efeff] uppercase tracking-widest font-bold">
+              <label htmlFor="login-password" className="block text-xs font-mono text-[#7efeff] uppercase tracking-widest font-bold">
                 Credentials Token
               </label>
               <button
@@ -140,7 +148,13 @@ export function LoginForm({ onSuccess, onNavigateToRegister }: LoginFormProps) {
                 <Lock className="w-4.5 h-4.5" />
               </span>
               <input
+                id="login-password"
+                name="password"
                 type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

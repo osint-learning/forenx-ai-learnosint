@@ -10,7 +10,7 @@ const Lesson = require("../models/Lesson");
 const getAllLessons = asyncHandler(async (req, res) => {
 
     const lessons = await Lesson.find()
-        .populate("tool", "name category")
+        .populate("tool", "name category difficulty icon shortDescription")
         .sort({ lessonNumber: 1 });
 
     res.json({
@@ -29,7 +29,7 @@ const getAllLessons = asyncHandler(async (req, res) => {
 const getLessonById = asyncHandler(async (req, res) => {
 
     const lesson = await Lesson.findById(req.params.id)
-        .populate("tool", "name category");
+        .populate("tool", "name category difficulty icon shortDescription commands examples");
 
     if (!lesson) {
         return res.status(404).json({

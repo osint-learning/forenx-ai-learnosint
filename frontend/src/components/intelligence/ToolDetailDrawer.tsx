@@ -19,7 +19,6 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { OsintService } from '../../services/api';
-import { LessonViewer } from "./LessonViewer";
 
 interface ToolDetailDrawerProps {
   tool: OsintTool | null;
@@ -31,12 +30,10 @@ export const ToolDetailDrawer: React.FC<ToolDetailDrawerProps> = ({ tool, onClos
   const [copiedCmdIndex, setCopiedCmdIndex] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<'info' | 'commands' | 'quiz'>('info');
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});  
-  const [lessons, setLessons] = useState<any[]>([]);
   const [quiz, setQuiz] = useState<any[]>([]);
   const [originalQuiz, setOriginalQuiz] = useState<any[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const [score, setScore] = useState(0);
-  const [selectedLesson, setSelectedLesson] = useState<any | null>(null);
 
   // ============================================================
   // PHASE 10: AI COMMAND SUGGESTION STATE
@@ -77,9 +74,6 @@ export const ToolDetailDrawer: React.FC<ToolDetailDrawerProps> = ({ tool, onClos
 
     const loadData = async () => {
       try {
-        const lessonsData = await OsintService.getLessons(tool.id);
-        setLessons(lessonsData);
-
         const quizData = await OsintService.getQuiz(tool.id);
         setOriginalQuiz(quizData);
         setQuiz(shuffleQuiz(quizData));
@@ -157,6 +151,7 @@ export const ToolDetailDrawer: React.FC<ToolDetailDrawerProps> = ({ tool, onClos
 
   // Handle AI Dynamic Quiz Generation
   const handleGenerateAiQuiz = async () => {
+    if (generatingAiQuiz) return;
     try {
       setGeneratingAiQuiz(true);
       setAiQuizError(null);
@@ -179,6 +174,7 @@ export const ToolDetailDrawer: React.FC<ToolDetailDrawerProps> = ({ tool, onClos
 
   // Handle AI Quiz Submission & Evaluation
   const handleEvaluateAiQuiz = async () => {
+    if (evaluatingAiQuiz) return;
     if (Object.keys(aiSelectedAnswers).length < aiQuizQuestions.length) {
       alert(`Please answer all ${aiQuizQuestions.length} questions before submitting for AI evaluation.`);
       return;
@@ -307,25 +303,34 @@ export const ToolDetailDrawer: React.FC<ToolDetailDrawerProps> = ({ tool, onClos
                 </div>
               </div>
 
-              {/* Lessons Linked */}
-              <div>
-                <h4 className="text-xs font-mono uppercase text-[#7efeff] tracking-wider mb-3">
-                  Available Guided Lessons
-                </h4>
-                <ul className="space-y-2">
-                  {lessons.map((lesson) => (
-                    <li
-                      key={lesson._id}
-                      onClick={() => setSelectedLesson(lesson)}
-                      className="flex items-center gap-2 text-sm text-slate-300 bg-white/5 p-2.5 rounded-lg cursor-pointer hover:bg-[#00ff99]/10 hover:border-[#00ff99]/30 transition-all"
-                    >
-                      <BookOpen size={16} className="text-[#7efeff]" />
-                      <span>
-                        Lesson {lesson.lessonNumber}: {lesson.title}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+              {/* GO TO LESSONS BUTTON */}
+              <div className="pt-2">
+                <GlassCard glow="emerald" className="p-4 border border-[#00ff99]/30 bg-[#021810]/70 space-y-3">
+                  <div>
+                    <h4 className="text-xs font-mono uppercase text-[#7efeff] tracking-wider font-bold">
+                      Academy Curriculum
+                    </h4>
+                    <p className="text-xs font-mono text-slate-400 mt-0.5">
+                      Structured guided lessons covering {tool.name} architecture, commands, and tradecraft.
+                    </p>
+                  </div>
+
+                  <GlowButton
+                    variant="primary"
+                    icon={<BookOpen size={16} />}
+                    onClick={() => {
+                      onClose();
+                      navigate(
+                        `/learn?tool=${encodeURIComponent(tool.name)}&toolId=${encodeURIComponent(
+                          tool.id || (tool as any)._id || ""
+                        )}`
+                      );
+                    }}
+                    className="w-full !py-3 text-xs font-bold font-mono tracking-wider shadow-[0_0_20px_rgba(0,255,153,0.3)] cursor-pointer"
+                  >
+                    GO TO LESSONS
+                  </GlowButton>
+                </GlassCard>
               </div>
             </>
           )}
@@ -794,15 +799,6 @@ export const ToolDetailDrawer: React.FC<ToolDetailDrawerProps> = ({ tool, onClos
           </GlowButton>
         </div>
       </div>
-
-      {selectedLesson && (
-        <LessonViewer
-          lesson={selectedLesson}
-          lessons={lessons}
-          onClose={() => setSelectedLesson(null)}
-          onSelectLesson={setSelectedLesson}
-        />
-      )}
     </>
   );
 };

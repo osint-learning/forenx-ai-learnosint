@@ -1,9 +1,11 @@
-﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Terminal as TerminalIcon,
   Play,
   RefreshCw,
-  HelpCircle
+  HelpCircle,
+  Sparkles
 } from 'lucide-react';
 import { GlowButton } from '../ui/GlowButton';
 import { OsintService } from '../../services/api';
@@ -19,20 +21,30 @@ interface InteractiveTerminalProps {
   initialTarget?: string;
   practiceTool?: string;
   labId?: string;
+  investigationId?: string;
+  findingTitle?: string;
+  findingId?: string;
   initialCommand?: string;
   onCommandRun?: (
     cmd: string,
     response?: any
   ) => void;
+  onAnalyzeOutput?: (data: { tool: string; command: string; output: string }) => void;
 }
 
 export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   initialTarget = 'example.com',
   practiceTool,
   labId,
+  investigationId,
+  findingTitle,
+  findingId,
   initialCommand,
-  onCommandRun
+  onCommandRun,
+  onAnalyzeOutput,
 }) => {
+  const navigate = useNavigate();
+
   // Compute dynamic initial command based on props for placeholder and hint
   const defaultCommand = useMemo(() => {
     if (initialCommand && initialCommand.trim()) {
@@ -46,14 +58,27 @@ export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
     return `whois ${initialTarget || 'example.com'}`;
   }, [initialCommand, practiceTool, initialTarget]);
 
-  const [history, setHistory] = useState<CommandOutput[]>(() => [
-    {
-      command: 'sysinfo',
-      output: `ForenX AI OSINT Practice Terminal\nEnvironment: ${practiceTool ? `${practiceTool.toUpperCase()} Practice Lab` : 'Independent Reconnaissance'}\nTarget: ${initialTarget || 'example.com'}\nType "help" to view available commands.`,
-      timestamp: new Date().toLocaleTimeString(),
-      type: 'standard'
-    }
-  ]);
+  const [history, setHistory] = useState<CommandOutput[]>(() => {
+    const initialText = investigationId
+      ? `==================================================\nDEEP INVESTIGATION TERMINAL\n==================================================\nSelected Tool:        ${practiceTool ? practiceTool.toUpperCase() : 'SELECTED OSINT TOOL'}\nInvestigation Target: ${initialTarget || 'example.com'}\n${findingTitle ? `Active Finding:       ${findingTitle}\n` : ''}--------------------------------------------------\nYour task:\nUse ${practiceTool ? practiceTool.toUpperCase() : 'the selected tool'} to investigate the current finding.\nEnter the appropriate command below (e.g. "${practiceTool ? practiceTool.toLowerCase() : 'tool'} ${initialTarget || 'example.com'}").\n\nAfter execution, click [ ANALYZE OUTPUT ] to transfer the verified result into the Investigation AI.\nType "help" to view command options.`
+      : `ForenX AI OSINT Practice Terminal\nEnvironment: ${practiceTool ? `${practiceTool.toUpperCase()} Practice Lab` : 'Independent Reconnaissance'}\nTarget: ${initialTarget || 'example.com'}\nType "help" to view available commands.`;
+    return [
+      {
+        command: 'sysinfo',
+        output: initialText,
+        timestamp: new Date().toLocaleTimeString(),
+        type: 'standard'
+      }
+    ];
+  });
+
+  // Track last successful execution for Deep Investigation output analysis
+  const [lastSuccessfulOutput, setLastSuccessfulOutput] = useState<{
+    tool: string;
+    command: string;
+    output: string;
+  } | null>(null);
+  const [isAnalyzingOutput, setIsAnalyzingOutput] = useState<boolean>(false);
 
   // Requirement 1: Input MUST initially be empty (never pre-typed)
   const [currentInput, setCurrentInput] = useState<string>('');
@@ -82,6 +107,12 @@ export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   const formatOutput = (data: any): string => {
     if (typeof data === 'string') {
       return data;
+    }
+    if (data?.stdout !== undefined && typeof data.stdout === 'string' && data.stdout.trim() !== '') {
+      return data.stdout;
+    }
+    if (data?.rawOutput !== undefined && typeof data.rawOutput === 'string' && data.rawOutput.trim() !== '') {
+      return data.rawOutput;
     }
     try {
       return JSON.stringify(data, null, 2);
@@ -276,6 +307,14 @@ ACTIVE PRACTICE CONTEXT
           type: 'success'
         }
       ]);
+
+      if (investigationId && (response?.success !== false)) {
+        setLastSuccessfulOutput({
+          tool: practiceTool || cmd.split(' ')[0],
+          command: cmd,
+          output,
+        });
+      }
     } catch (error: any) {
       const message =
         error?.response?.data?.message ||
@@ -302,6 +341,32 @@ ACTIVE PRACTICE CONTEXT
       ]);
     } finally {
       setIsExecuting(false);
+    }
+  };
+
+  const handleAnalyzeOutput = async () => {
+    if (!investigationId || !lastSuccessfulOutput || isAnalyzingOutput) return;
+    try {
+      setIsAnalyzingOutput(true);
+      if (onAnalyzeOutput) {
+        onAnalyzeOutput(lastSuccessfulOutput);
+      } else {
+        await OsintService.analyzeDeepInvestigationOutput(investigationId, {
+          toolName: lastSuccessfulOutput.tool,
+          command: lastSuccessfulOutput.command,
+          output: lastSuccessfulOutput.output,
+          findingId,
+          findingTitle,
+        });
+        setLastSuccessfulOutput(null);
+        setCurrentInput('');
+        navigate(`/investigations/${investigationId}`);
+      }
+    } catch (err: any) {
+      console.error('Analyze output error:', err);
+      alert(err?.response?.data?.message || err?.message || 'Failed to transfer output to investigation.');
+    } finally {
+      setIsAnalyzingOutput(false);
     }
   };
 
@@ -403,6 +468,31 @@ ACTIVE PRACTICE CONTEXT
 
         <div ref={bottomRef} />
       </div>
+
+      {/* DEEP INVESTIGATION CAPTURED OUTPUT ACTION BANNER */}
+      {lastSuccessfulOutput && investigationId && (
+        <div className="bg-[#031d13] border-t border-[#00ff99]/40 p-3 px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_0_25px_rgba(0,255,153,0.25)]">
+          <div className="space-y-0.5 font-mono text-xs">
+            <span className="text-[#00ff99] font-bold uppercase flex items-center gap-1.5">
+              <Sparkles size={14} />
+              REAL OUTPUT CAPTURED FROM [{lastSuccessfulOutput.command}]
+            </span>
+            <p className="text-[11px] text-slate-300">
+              Verified CLI output is ready. Click below to transfer this output into the AI Investigation Mentor.
+            </p>
+          </div>
+          <GlowButton
+            type="button"
+            variant="green"
+            onClick={handleAnalyzeOutput}
+            disabled={isAnalyzingOutput}
+            icon={isAnalyzingOutput ? <RefreshCw size={13} className="animate-spin" /> : <Sparkles size={13} />}
+            className="!py-2 !px-4 text-xs font-mono uppercase font-bold tracking-wider whitespace-nowrap shadow-[0_0_15px_rgba(0,255,153,0.3)]"
+          >
+            {isAnalyzingOutput ? 'Transferring Output...' : '[ ANALYZE OUTPUT ]'}
+          </GlowButton>
+        </div>
+      )}
 
       {/* Terminal Input */}
       <form

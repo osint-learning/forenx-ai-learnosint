@@ -1,6 +1,7 @@
 const asyncHandler = require("express-async-handler");
 
 const { askOllama } = require("../services/ai/ollamaService");
+const { aiCache } = require("../services/ai/aiCache");
 const Tool = require("../models/Tool");
 const Lab = require("../models/Lab");
 const LabProgress = require("../models/LabProgress");
@@ -8,7 +9,7 @@ const Quiz = require("../models/Quiz");
 
 /*
 |--------------------------------------------------------------------------
-| Test AI
+| Test AI (Global AI Mentor)
 |--------------------------------------------------------------------------
 */
 
@@ -22,7 +23,17 @@ const testAI = asyncHandler(async (req, res) => {
         });
     }
 
-    const result = await askOllama(prompt);
+    const cleanPrompt = prompt.trim();
+    const cacheKey = aiCache.createKey("globalMentor:v2", cleanPrompt.toLowerCase());
+
+    const { data: result } = await aiCache.wrap(cacheKey, () =>
+        askOllama(cleanPrompt, null, {
+            taskName: "Global AI Mentor",
+            numPredict: 750,
+            temperature: 0.2
+        }),
+        15 * 60 * 1000
+    );
 
     if (!result.success) {
         return res.status(503).json({
@@ -457,78 +468,44 @@ const recommendTools = asyncHandler(async (req, res) => {
 
     /*
     |--------------------------------------------------------------------------
-    | Compact tool catalogue
+    | Compact tool catalogue string
     |--------------------------------------------------------------------------
     */
 
-    const toolCatalogue = selectedTools.map((tool) => ({
-        name: tool.name,
-        category: tool.category,
-        description: tool.shortDescription || "",
-        difficulty: tool.difficulty || "Beginner"
-    }));
+    const toolCatalogueStr = selectedTools.map((tool) =>
+        `- ${tool.name} (${tool.category || "OSINT"}, ${tool.difficulty || "Beginner"}): ${tool.shortDescription || ""}`
+    ).join("\n");
 
 
     /*
     |--------------------------------------------------------------------------
-    | AI recommendation prompt
+    | AI recommendation prompt (compact & grounded)
     |--------------------------------------------------------------------------
     */
 
-const prompt = `
-You are ForenX AI, an OSINT learning assistant.
+const prompt = `You are ForenX AI. Recommend the best OSINT tools for this objective.
+OBJECTIVE: ${cleanObjective}
+TYPE: ${detectedIntent}
 
-Your task is to recommend the most useful OSINT tools for the student's investigation objective.
+AVAILABLE TOOLS:
+${toolCatalogueStr}
 
-INVESTIGATION OBJECTIVE:
-${cleanObjective}
-
-DETECTED INVESTIGATION TYPE:
-${detectedIntent}
-
-AVAILABLE FORENX TOOLS:
-${JSON.stringify(toolCatalogue, null, 2)}
-
-REQUIREMENTS:
-
-1. Recommend only tools from AVAILABLE FORENX TOOLS.
-2. Never invent a tool.
-3. Use the exact tool names provided.
-4. Recommend only tools relevant to the investigation objective.
-5. Explain briefly why each recommended tool is useful.
-6. Prefer beginner-friendly tools when appropriate.
-7. Provide a logical investigation order.
-8. Do not claim that any tool was executed.
-9. Do not fabricate investigation results.
-10. Do not include internal reasoning or analysis.
-11. Do not write an introduction.
-12. Keep explanations concise.
-13. Return ONLY valid JSON.
-
-IMPORTANT:
-- Every tool name MUST exactly match a tool in AVAILABLE FORENX TOOLS.
-- Never mention a tool that is not in the available list.
-- Do not output reasoning such as "we are given", "I think", or "the model should".
-- Do not output Markdown.
-- Do not output text outside the JSON object.
-
-Return exactly this JSON structure:
-
+RULES:
+- Return ONLY valid JSON matching this schema:
 {
   "recommendations": [
     {
-      "tool": "exact tool name",
-      "reason": "short reason why this tool is useful",
+      "tool": "exact tool name from available list",
+      "reason": "1 short sentence explaining why",
       "difficulty": "Beginner/Intermediate/Advanced"
     }
   ],
   "investigationOrder": [
-    "first investigation step",
-    "second investigation step",
-    "third investigation step"
+    "first step",
+    "second step",
+    "third step"
   ]
-}
-`;
+}`;
 
 
     /*
@@ -612,19 +589,26 @@ Return exactly this JSON structure:
 
     /*
     |--------------------------------------------------------------------------
-    | Ask ForenX AI (with Grounded Catalogue Fallback)
+    | Ask ForenX AI (with Cache & Grounded Catalogue Fallback)
     |--------------------------------------------------------------------------
     */
 
+    const cacheKey = aiCache.createKey("recommendTools", cleanObjective.toLowerCase());
     let result;
     try {
-        result = await askOllama(prompt, null, {
-            lightweight: true,
-            numPredict: 300,
-            temperature: 0.1,
-            timeout: 120000,
-            format: "json"
-        });
+        const cached = await aiCache.wrap(
+            cacheKey,
+            () => askOllama(prompt, null, {
+                taskName: "AI Tool Recommendation",
+                lightweight: true,
+                numPredict: 220,
+                temperature: 0.1,
+                timeout: 30000,
+                format: "json"
+            }),
+            20 * 60 * 1000
+        );
+        result = cached.data;
     } catch (err) {
         result = {
             success: false,
@@ -839,59 +823,55 @@ const suggestCommand = asyncHandler(async (req, res) => {
 
     /*
     |--------------------------------------------------------------------------
-    | AI command selection prompt
+    | AI command selection prompt (compact & grounded)
     |--------------------------------------------------------------------------
     */
 
-    const prompt = `
-You are ForenX AI.
+    const cmdList = availableCommands.map((c) => `- ${c.command} (${c.title || ""})`).join("\n");
 
-Tool:
-${toolData.name}
+    const prompt = `You are ForenX AI. Pick the best command for the objective.
+TOOL: ${toolData.name}
+OBJECTIVE: ${cleanObjective}
 
-Student objective:
-${cleanObjective}
+AVAILABLE COMMANDS:
+${cmdList}
 
-Available commands:
-${JSON.stringify(availableCommands)}
-
-Select the single best command for the objective.
-
-STRICT RULES:
-- Choose ONLY from the available commands.
-- The command must exactly match one of the provided command values.
-- Do NOT invent a command.
-- Do NOT explain your reasoning.
-- Do NOT write an introduction.
-- Do NOT repeat the objective.
-- Do NOT write analysis.
-- Do NOT mention other commands.
-- Return ONLY valid JSON.
-- The JSON must contain exactly two fields: command and explanation.
-- Keep explanation short.
-
-Return:
-
+RULES:
+- Return ONLY valid JSON:
 {
-  "command": "selected command",
-  "explanation": "short explanation"
-}
-`;
+  "command": "exact command from available list",
+  "explanation": "short 1-sentence reason"
+}`;
 
 
     /*
     |--------------------------------------------------------------------------
-    | Ask lightweight ForenX AI
+    | Ask lightweight ForenX AI (with Cache)
     |--------------------------------------------------------------------------
     */
 
-    const result = await askOllama(prompt, null, {
-        lightweight: true,
-        numPredict: 100,
-        temperature: 0.1,
-        timeout: 120000,
-        format: "json",
-    });
+    const cacheKey = aiCache.createKey("suggestCommand", `${toolData.name.toLowerCase()}:${cleanObjective.toLowerCase()}`);
+    let result;
+    try {
+        const cached = await aiCache.wrap(
+            cacheKey,
+            () => askOllama(prompt, null, {
+                taskName: "AI Command Suggestion",
+                lightweight: true,
+                numPredict: 80,
+                temperature: 0.1,
+                timeout: 30000,
+                format: "json",
+            }),
+            30 * 60 * 1000
+        );
+        result = cached.data;
+    } catch (err) {
+        result = {
+            success: false,
+            message: err.message || "Unable to connect to Ollama.",
+        };
+    }
 
 
     /*
@@ -1129,179 +1109,134 @@ const personalizedLearningRecommendations = asyncHandler(
 
         /*
         |--------------------------------------------------------------------------
-        | AI Prompt
+        | AI Prompt (compact & grounded)
         |--------------------------------------------------------------------------
         */
 
-        const prompt = `
-You are ForenX AI, a personalized OSINT learning assistant.
+        const toolsStr = toolCatalogue.map((t) => `${t.name} (${t.category})`).join(", ");
 
-Your task is to create a personalized learning recommendation for a
-cybersecurity student using the student's actual learning profile and
-the OSINT tools available in ForenX.
+        const prompt = `You are ForenX AI. Create a personalized OSINT learning recommendation.
+STUDENT: Level ${studentProfile.level} (${studentProfile.xp} XP, ${studentProfile.completedLessonsCount} completed lessons, ${studentProfile.completedLabsCount} completed labs, ${studentProfile.accuracyRate}% quiz accuracy)
+DIFFICULTY: ${recommendedDifficulty}
+CONDITION: ${learningCondition}
+FOCUS: ${cleanFocus || "General OSINT"}
 
-STUDENT PROFILE:
-${JSON.stringify(studentProfile, null, 2)}
+AVAILABLE TOOLS:
+${toolsStr}
 
-RECOMMENDED DIFFICULTY:
-${recommendedDifficulty}
-
-LEARNING CONDITION:
-${learningCondition}
-
-OPTIONAL STUDENT FOCUS:
-${cleanFocus || "No specific focus provided."}
-
-AVAILABLE FORENX OSINT TOOLS:
-${JSON.stringify(toolCatalogue, null, 2)}
-
-TASK:
-
-Create a short personalized learning plan.
-
-The plan should:
-1. Recommend the most appropriate OSINT topics or tools for this student.
-2. Consider the student's level and learning progress.
-3. Consider the student's accuracy rate.
-4. Prefer foundational topics when the student needs stronger fundamentals.
-5. Recommend more advanced tools only when appropriate.
-6. Avoid recommending tools the student has already completed when completion
-   information is available.
-7. Use ONLY tools from the available ForenX tools list.
-8. Never invent a tool.
-9. Explain why each recommendation fits the student.
-10. Give a logical learning order.
-11. Give one immediate next action.
-12. Keep the recommendation concise.
-13. Do not claim that any tool was executed.
-
-Return ONLY valid JSON.
-
-Use exactly this structure:
-
+RULES:
+- Recommend 3-5 tools from AVAILABLE TOOLS.
+- Return ONLY valid JSON:
 {
   "learningLevel": "Beginner/Intermediate/Advanced",
-  "learningFocus": "short description",
+  "learningFocus": "concise pathway description",
   "recommendations": [
     {
       "tool": "exact tool name",
-      "reason": "why this is recommended for this student",
+      "reason": "1 short sentence reason",
       "difficulty": "Beginner/Intermediate/Advanced"
     }
   ],
-  "learningOrder": [
-    "first step",
-    "second step",
-    "third step"
-  ],
-  "nextAction": "one immediate action for the student"
-}
-
-IMPORTANT:
-- Every recommended tool name MUST exactly match a tool in the available list.
-- Do not invent tools.
-- Return JSON only.
-`;
+  "learningOrder": ["step 1", "step 2", "step 3"],
+  "nextAction": "one immediate next step"
+}`;
 
 
         /*
         |--------------------------------------------------------------------------
-        | Ask ForenX AI
+        | Ask ForenX AI (with Cache)
         |--------------------------------------------------------------------------
         */
 
-        const result = await askOllama(prompt, null, {
-            lightweight: true,
-            numPredict: 400,
-            temperature: 0.1,
-            timeout: 120000,
-            format: "json",
-        });
-
-
-        /*
-        |--------------------------------------------------------------------------
-        | Handle AI error
-        |--------------------------------------------------------------------------
-        */
-
-        if (!result.success) {
-            return res.status(503).json({
+        const cacheKey = aiCache.createKey("personalized", `${req.user._id}:${studentProfile.level}:${studentProfile.completedLessonsCount}:${studentProfile.completedLabsCount}:${cleanFocus || ""}`);
+        let result;
+        try {
+            const cached = await aiCache.wrap(
+                cacheKey,
+                () => askOllama(prompt, null, {
+                    taskName: "Personalized Learning",
+                    lightweight: true,
+                    numPredict: 250,
+                    temperature: 0.1,
+                    timeout: 35000,
+                    format: "json",
+                }),
+                15 * 60 * 1000
+            );
+            result = cached.data;
+        } catch (err) {
+            result = {
                 success: false,
-                message: result.message,
-            });
+                message: err.message || "Unable to connect to Ollama.",
+            };
         }
 
 
         /*
         |--------------------------------------------------------------------------
-        | Parse AI JSON
+        | Case-insensitive Tool Matching & Fallback Resolution
         |--------------------------------------------------------------------------
         */
+
+        const buildFallbackLearning = () => {
+            const sampleTools = tools.slice(0, 3).map(t => ({
+                tool: t.name,
+                reason: `Foundational ${t.category} tool suited for Level ${studentProfile.level} students.`,
+                difficulty: t.difficulty || recommendedDifficulty
+            }));
+            return {
+                learningLevel: recommendedDifficulty,
+                learningFocus: cleanFocus || "Core OSINT Methodology & Reconnaissance Pathway",
+                recommendations: sampleTools,
+                learningOrder: [
+                    `Master fundamentals of ${sampleTools[0]?.tool || 'whois'}`,
+                    `Practice investigative workflows in practice labs`,
+                    `Synthesize findings across domain and network layers`
+                ],
+                nextAction: `Explore ${sampleTools[0]?.tool || 'whois'} in the Tool Explorer to begin practicing.`
+            };
+        };
 
         let recommendation;
 
-        try {
-            recommendation = JSON.parse(result.response);
+        if (result && result.success && result.response) {
+            try {
+                const parsed = JSON.parse(result.response);
+                if (parsed && Array.isArray(parsed.recommendations) && parsed.recommendations.length > 0) {
+                    const toolLookup = new Map();
+                    tools.forEach(t => toolLookup.set(t.name.toLowerCase(), t.name));
+
+                    const validRecs = [];
+                    for (const item of parsed.recommendations) {
+                        if (!item || typeof item.tool !== "string") continue;
+                        const canonical = toolLookup.get(item.tool.trim().toLowerCase());
+                        if (canonical) {
+                            validRecs.push({
+                                ...item,
+                                tool: canonical
+                            });
+                        }
+                    }
+
+                    if (validRecs.length > 0) {
+                        recommendation = {
+                            learningLevel: parsed.learningLevel || recommendedDifficulty,
+                            learningFocus: parsed.learningFocus || cleanFocus || "Core OSINT Pathway",
+                            recommendations: validRecs,
+                            learningOrder: Array.isArray(parsed.learningOrder) && parsed.learningOrder.length > 0
+                                ? parsed.learningOrder
+                                : [`Master ${validRecs[0].tool}`, `Practice hands-on labs`, `Correlate intelligence findings`],
+                            nextAction: parsed.nextAction || `Explore ${validRecs[0].tool} in the Tool Explorer.`
+                        };
+                    }
+                }
+            } catch (e) {
+                // Grounded fallback will be used below
+            }
         }
-        catch (error) {
 
-            return res.status(502).json({
-                success: false,
-                message:
-                    "AI returned an invalid personalized learning recommendation.",
-                rawResponse: result.response,
-            });
-        }
-
-
-        /*
-        |--------------------------------------------------------------------------
-        | Validate recommendation structure
-        |--------------------------------------------------------------------------
-        */
-
-        if (
-            !recommendation ||
-            !Array.isArray(recommendation.recommendations)
-        ) {
-            return res.status(502).json({
-                success: false,
-                message:
-                    "AI returned an invalid personalized recommendation format.",
-                rawResponse: result.response,
-            });
-        }
-
-
-        /*
-        |--------------------------------------------------------------------------
-        | Validate recommended tools against MongoDB
-        |--------------------------------------------------------------------------
-        */
-
-        const availableToolNames = tools.map(
-            (tool) => tool.name
-        );
-
-
-        const invalidTools =
-            recommendation.recommendations.filter(
-                (item) =>
-                    !item ||
-                    typeof item.tool !== "string" ||
-                    !availableToolNames.includes(item.tool)
-            );
-
-
-        if (invalidTools.length > 0) {
-
-            return res.status(502).json({
-                success: false,
-                message:
-                    "AI recommended a tool that is not available in ForenX.",
-                invalidRecommendations: invalidTools,
-            });
+        if (!recommendation) {
+            recommendation = buildFallbackLearning();
         }
 
 
@@ -1485,15 +1420,24 @@ JSON format:
   ]
 }`;
 
+    const cacheKey = aiCache.createKey("quizGen", `${toolData._id}:${difficulty}:${count}`);
+    const dynamicNumPredict = count <= 3 ? 320 : 450;
+
     let result;
     try {
-        result = await askOllama(prompt, null, {
-            lightweight: true,
-            numPredict: 550,
-            temperature: 0.1,
-            timeout: 120000,
-            format: "json",
-        });
+        const cached = await aiCache.wrap(
+            cacheKey,
+            () => askOllama(prompt, null, {
+                taskName: "AI Quiz Generation",
+                lightweight: true,
+                numPredict: dynamicNumPredict,
+                temperature: 0.1,
+                timeout: 45000,
+                format: "json",
+            }),
+            30 * 60 * 1000
+        );
+        result = cached.data;
     } catch (err) {
         result = {
             success: false,
@@ -1787,10 +1731,11 @@ Return JSON only.
     let aiResult;
     try {
         aiResult = await askOllama(prompt, null, {
+            taskName: "AI Quiz Evaluation",
             lightweight: true,
-            numPredict: 300,
+            numPredict: 220,
             temperature: 0.1,
-            timeout: 120000,
+            timeout: 30000,
             format: "json",
         });
     } catch (err) {
@@ -2103,10 +2048,11 @@ JSON.stringify(commandHistory, null, 2) + "\n\n" +
             prompt,
             null,
             {
+                taskName: "Practice Lab Evaluation",
                 lightweight: true,
-                numPredict: 450,
+                numPredict: 280,
                 temperature: 0.1,
-                timeout: 45000,
+                timeout: 30000,
                 format: "json",
             }
         );
@@ -2349,21 +2295,36 @@ IMPORTANT:
 
     /*
     |--------------------------------------------------------------------------
-    | Ask ForenX AI
+    | Ask ForenX AI (with Cache)
     |--------------------------------------------------------------------------
     */
 
-    const aiResult = await askOllama(
-        prompt,
-        null,
-        {
-            lightweight: true,
-            numPredict: 220,
-            temperature: 0.1,
-            timeout: 120000,
-            format: "json",
-        }
-    );
+    const cacheKey = aiCache.createKey("labHint", `${lab._id}:${objectiveIndex}:${attempt}`);
+    let aiResult;
+    try {
+        const cached = await aiCache.wrap(
+            cacheKey,
+            () => askOllama(
+                prompt,
+                null,
+                {
+                    taskName: "Practice Lab Hint",
+                    lightweight: true,
+                    numPredict: 140,
+                    temperature: 0.1,
+                    timeout: 30000,
+                    format: "json",
+                }
+            ),
+            20 * 60 * 1000
+        );
+        aiResult = cached.data;
+    } catch (err) {
+        aiResult = {
+            success: false,
+            message: err.message || "Failed to contact Ollama",
+        };
+    }
 
 
     /*

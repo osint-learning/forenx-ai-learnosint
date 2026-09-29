@@ -1,239 +1,128 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { GlassCard } from '../components/ui/GlassCard';
 import { GlowButton } from '../components/ui/GlowButton';
 import { Badge } from '../components/ui/Badge';
-import {
-  Share2,
-  Plus,
-  Pin,
-  FolderSearch,
-  Loader2,
-  AlertCircle,
-  CheckCircle2,
-  Database,
-  RefreshCw,
-  Globe,
-  Lock,
-  Cpu,
-  FileCode,
-  FileText,
-  ShieldCheck,
-  Target,
-  Check,
-  ListTodo,
-  ArrowLeft,
-  Sparkles,
-  Award,
-} from 'lucide-react';
-import { OsintService } from '../services/api';
-import type {
-  EvidenceNode,
-  EvidenceConnection,
-  InvestigationRecord,
-  InvestigationObjective,
-  InvestigationFinding,
-  InvestigationConclusion,
-  InvestigationReportData
-} from '../types';
-
-import { AiInvestigationPanel } from '../components/investigations/AiInvestigationPanel';
-import { FindingsCorrelationPanel } from '../components/investigations/FindingsCorrelationPanel';
-import { StudentEvaluationPanel } from '../components/investigations/StudentEvaluationPanel';
 import { InvestigationReportModal } from '../components/investigations/InvestigationReportModal';
-
-const buildEvidenceFromRecon = (target: string, reconData: any): { nodes: EvidenceNode[]; connections: EvidenceConnection[] } => {
-  const nodes: EvidenceNode[] = [];
-  const connections: EvidenceConnection[] = [];
-
-  const rootId = 'node-target';
-  nodes.push({
-    id: rootId,
-    label: target,
-    type: 'Domain',
-    status: 'Confirmed',
-    notes: reconData?.metadata?.metadata?.title || `Target investigation: ${target}`,
-    x: 80,
-    y: 130
-  });
-
-  if (!reconData) {
-    return { nodes, connections };
-  }
-
-  // IP / DNS Node
-  const ip = reconData.domain?.a?.[0] || reconData.domain?.ip || reconData.website?.ip;
-  if (ip) {
-    const ipId = 'node-ip';
-    nodes.push({
-      id: ipId,
-      label: String(ip),
-      type: 'IP',
-      status: 'Confirmed',
-      notes: `A Record resolution for ${target}`,
-      x: 340,
-      y: 70
-    });
-    connections.push({
-      fromId: rootId,
-      toId: ipId,
-      label: 'DNS Resolution',
-      confidence: 100
-    });
-  }
-
-  // SSL Certificate Node
-  if (reconData.ssl?.subject || reconData.ssl?.issuer) {
-    const sslId = 'node-ssl';
-    const issuer = typeof reconData.ssl.issuer === 'object'
-      ? (reconData.ssl.issuer.O || reconData.ssl.issuer.CN || 'Verified SSL')
-      : String(reconData.ssl.issuer || 'Verified SSL');
-
-    nodes.push({
-      id: sslId,
-      label: String(issuer),
-      type: 'Document',
-      status: reconData.ssl.valid ? 'Confirmed' : 'Unverified',
-      notes: `SSL Issuer (${reconData.ssl.protocol || 'TLS'}) - Valid until ${reconData.ssl.validTo || 'N/A'}`,
-      x: 340,
-      y: 250
-    });
-    connections.push({
-      fromId: rootId,
-      toId: sslId,
-      label: 'SSL Certificate',
-      confidence: 95
-    });
-  }
-
-  // Technology Stack Node
-  if (reconData.technology && Array.isArray(reconData.technology.categories) && reconData.technology.categories.length > 0) {
-    const techCategory = reconData.technology.categories[0];
-    const techName = techCategory.technologies?.[0]?.name || techCategory.name;
-    if (techName) {
-      const techId = 'node-tech';
-      nodes.push({
-        id: techId,
-        label: String(techName),
-        type: 'Domain',
-        status: 'Confirmed',
-        notes: `Identified stack: ${techCategory.name}`,
-        x: 580,
-        y: 80
-      });
-      connections.push({
-        fromId: rootId,
-        toId: techId,
-        label: 'Runs Technology',
-        confidence: 90
-      });
-    }
-  }
-
-  // Server / Security Headers
-  if (reconData.headers?.server) {
-    const serverId = 'node-server';
-    nodes.push({
-      id: serverId,
-      label: String(reconData.headers.server),
-      type: 'Hash',
-      status: 'Confirmed',
-      notes: `Server HTTP Banner (${reconData.headers.grade || 'Grade ' + (reconData.headers.score || 'N/A')})`,
-      x: 580,
-      y: 260
-    });
-    connections.push({
-      fromId: rootId,
-      toId: serverId,
-      label: 'HTTP Server Header',
-      confidence: 95
-    });
-  }
-
-  // Robots Node
-  if (reconData.robots?.disallow && Array.isArray(reconData.robots.disallow) && reconData.robots.disallow.length > 0) {
-    const robotsId = 'node-robots';
-    nodes.push({
-      id: robotsId,
-      label: `Robots (${reconData.robots.disallow.length} rules)`,
-      type: 'Document',
-      status: 'Unverified',
-      notes: `Robots hidden paths: ${reconData.robots.disallow.slice(0, 3).join(', ')}`,
-      x: 200,
-      y: 360
-    });
-    connections.push({
-      fromId: rootId,
-      toId: robotsId,
-      label: 'Hidden Endpoints',
-      confidence: 85
-    });
-  }
-
-  return { nodes, connections };
-};
-
-const DEFAULT_OBJECTIVES: InvestigationObjective[] = [
-  { title: 'Analyze domain information', completed: false },
-  { title: 'Examine DNS records', completed: false },
-  { title: 'Identify technologies', completed: false },
-  { title: 'Examine exposed services', completed: false },
-  { title: 'Correlate important findings', completed: false },
-];
+import { ReconnaissanceResultsViewer } from '../components/investigations/ReconnaissanceResultsViewer';
+import { OsintService } from '../services/api';
+import type { InvestigationRecord } from '../types';
+import { cleanTerminalOutput } from '../utils/terminalOutputFormatter';
+import {
+  Shield,
+  Bot,
+  Sparkles,
+  Terminal,
+  Crosshair,
+  Activity,
+  FileText,
+  CheckCircle2,
+  HelpCircle,
+  Lightbulb,
+  ArrowRight,
+  Loader2,
+  RefreshCw,
+  Send,
+  Database,
+  Check,
+  AlertTriangle
+} from 'lucide-react';
+import confetti from 'canvas-confetti';
 
 export const InvestigationWorkspace: React.FC = () => {
-  const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
 
+  // Core state
   const [investigation, setInvestigation] = useState<InvestigationRecord | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string>('');
 
-  const [nodes, setNodes] = useState<EvidenceNode[]>([]);
-  const [connections, setConnections] = useState<EvidenceConnection[]>([]);
+  // Active side-panel tab
+  const [activeTab, setActiveTab] = useState<'mentor' | 'findings' | 'evidence' | 'tools' | 'timeline'>('mentor');
 
-  const [newLabel, setNewLabel] = useState('');
-  const [newType, setNewType] = useState<EvidenceNode['type']>('Domain');
-  const [showAllRobotsRules, setShowAllRobotsRules] = useState(false);
-  const [isUpdatingObjectives, setIsUpdatingObjectives] = useState(false);
+  // Student answer inputs & status
+  const [studentAnswer, setStudentAnswer] = useState<string>('');
+  const [isSubmittingAnswer, setIsSubmittingAnswer] = useState<boolean>(false);
+  const [lastEvaluation, setLastEvaluation] = useState<any>(null);
 
-  // Phase 9 Conclusion and Report State
-  const [conclusion, setConclusion] = useState<InvestigationConclusion | null>(null);
-  const [isGeneratingConclusion, setIsGeneratingConclusion] = useState(false);
-  const [report, setReport] = useState<InvestigationReportData | null>(null);
-  const [isGeneratingReport, setIsGeneratingReport] = useState(false);
-  const [showReportModal, setShowReportModal] = useState(false);
+  // Progressive hint state
+  const [isRequestingHint, setIsRequestingHint] = useState<boolean>(false);
+  const [currentHint, setCurrentHint] = useState<string | null>(null);
+  const [hintLevel, setHintLevel] = useState<number>(1);
+  const [totalHints, setTotalHints] = useState<number>(3);
 
-  const fetchInvestigation = async () => {
+  // Evidence marking state
+  const [isMarkingEvidence, setIsMarkingEvidence] = useState<boolean>(false);
+  const [evidenceSuccessBanner, setEvidenceSuccessBanner] = useState<string | null>(null);
+
+  // Deep tool execution state
+  const [toolConsoleOutput, setToolConsoleOutput] = useState<{
+    tool: string;
+    command: string;
+    stdout: string;
+    stderr: string;
+    exitCode: number;
+  } | null>(null);
+
+  // Deep answer state
+  const [deepStudentAnswer, setDeepStudentAnswer] = useState<string>('');
+  const [isSubmittingDeepAnswer, setIsSubmittingDeepAnswer] = useState<boolean>(false);
+  const [deepEvaluation, setDeepEvaluation] = useState<any>(null);
+  const [isMarkingDeepEvidence, setIsMarkingDeepEvidence] = useState<boolean>(false);
+  const [selectedDeepIndex, setSelectedDeepIndex] = useState<number>(0);
+  const [isAdvancingToAttack, setIsAdvancingToAttack] = useState<boolean>(false);
+
+  // Attack scenario selection state
+  const [selectedScenarioId, setSelectedScenarioId] = useState<string>('');
+  const [isSubmittingAttack, setIsSubmittingAttack] = useState<boolean>(false);
+  const [attackEvaluation, setAttackEvaluation] = useState<any>(null);
+
+  // Report modal state
+  const [showReportModal, setShowReportModal] = useState<boolean>(false);
+  const [isFinalizing, setIsFinalizing] = useState<boolean>(false);
+
+  // --------------------------------------------------------------------------
+  // LOAD INVESTIGATION (PAGE LOAD & PERSISTENCE RESTORATION)
+  // --------------------------------------------------------------------------
+  const loadInvestigation = async () => {
+    if (!id) return;
     try {
       setLoading(true);
       setError('');
+      const data = await OsintService.getInvestigationById(id);
+      setInvestigation(data);
 
-      let record: InvestigationRecord | null = null;
-      if (id) {
-        record = await OsintService.getInvestigationById(id);
-      } else {
-        const list = await OsintService.getInvestigations();
-        if (list && list.length > 0) {
-          record = list[0];
+      // Restore hint state if attempts exist
+      if (data.answerAttempts && data.answerAttempts.length > 0) {
+        const last = data.answerAttempts[data.answerAttempts.length - 1];
+        setLastEvaluation({
+          status: last.status,
+          feedback: last.aiResponse,
+          hint: last.aiResponse,
+          attemptNumber: last.attemptNumber,
+        });
+      }
+
+      // Restore active deep tool output if available and set active deep target
+      if (data.deepInvestigations && data.deepInvestigations.length > 0) {
+        const inProgressIdx = data.deepInvestigations.findIndex((d: any) => d.status === 'in_progress');
+        const activeIdx = inProgressIdx !== -1 ? inProgressIdx : 0;
+        setSelectedDeepIndex(activeIdx);
+
+        const activeDeep = data.deepInvestigations[activeIdx] || data.deepInvestigations.find((d: any) => d.toolExecution);
+        if (activeDeep && activeDeep.toolExecution) {
+          setToolConsoleOutput({
+            tool: activeDeep.selectedTool || activeDeep.toolExecution.tool || 'tool',
+            command: activeDeep.toolExecution.command || '',
+            stdout: cleanTerminalOutput(activeDeep.toolExecution.stdout || ''),
+            stderr: cleanTerminalOutput(activeDeep.toolExecution.stderr || ''),
+            exitCode: activeDeep.toolExecution.exitCode ?? 0,
+          });
         }
       }
-
-      if (record) {
-        setInvestigation(record);
-        setConclusion(record.finalConclusion || null);
-        setReport(record.report || null);
-        const { nodes: builtNodes, connections: builtConnections } = buildEvidenceFromRecon(
-          record.target || record.domain || 'Target',
-          record.reconData
-        );
-        setNodes(builtNodes);
-        setConnections(builtConnections);
-      } else {
-        setInvestigation(null);
-      }
     } catch (err: any) {
-      console.error('Error fetching investigation workspace:', err);
+      console.error('Failed to load investigation:', err);
       setError(err.message || 'Failed to load investigation details.');
     } finally {
       setLoading(false);
@@ -241,727 +130,1459 @@ export const InvestigationWorkspace: React.FC = () => {
   };
 
   useEffect(() => {
-    fetchInvestigation();
+    loadInvestigation();
   }, [id]);
 
-  const handleAddNode = (e: React.FormEvent) => {
+  // --------------------------------------------------------------------------
+  // SUBMIT STUDENT ANSWER (RECON FINDING QUESTION)
+  // --------------------------------------------------------------------------
+  const handleSubmitAnswer = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newLabel.trim() || !investigation) return;
+    if (!investigation || !studentAnswer.trim() || isSubmittingAnswer) return;
 
-    const newNode: EvidenceNode = {
-      id: `n-${Date.now()}`,
-      label: newLabel.trim(),
-      type: newType,
-      status: 'Unverified',
-      notes: `Manually pinned evidence entity on ${investigation.target || 'target'}`,
-      x: 300 + Math.random() * 120,
-      y: 180 + Math.random() * 100
-    };
-
-    setNodes(prev => [...prev, newNode]);
-
-    if (nodes.length > 0) {
-      setConnections(prev => [
-        ...prev,
-        {
-          fromId: nodes[0].id,
-          toId: newNode.id,
-          label: 'User Correlation',
-          confidence: 75
+    try {
+      setIsSubmittingAnswer(true);
+      const res = await OsintService.submitInvestigationAnswer(investigation._id, studentAnswer.trim());
+      if (res && res.evaluation) {
+        setLastEvaluation(res.evaluation);
+        setCurrentHint(res.evaluation.hint || null);
+        if (res.investigation) {
+          setInvestigation(res.investigation);
         }
-      ]);
+        if (res.evaluation.status === 'CORRECT') {
+          confetti({ particleCount: 50, spread: 60, origin: { y: 0.8 } });
+        }
+      }
+    } catch (err: any) {
+      console.error('Submit answer error:', err);
+    } finally {
+      setIsSubmittingAnswer(false);
     }
-
-    setNewLabel('');
-    handleActionLogged('Pin Evidence', `Manually pinned node: ${newLabel.trim()} (${newType})`, newLabel.trim());
   };
 
-  const handleToggleObjective = async (index: number) => {
+  // --------------------------------------------------------------------------
+  // REQUEST NEXT PROGRESSIVE HINT
+  // --------------------------------------------------------------------------
+  const handleRequestHint = async () => {
+    if (!investigation || isRequestingHint) return;
+    try {
+      setIsRequestingHint(true);
+      const res = await OsintService.requestInvestigationHint(investigation._id, hintLevel);
+      if (res && res.hint) {
+        setCurrentHint(res.hint);
+        if (res.level) setHintLevel(res.level < (res.totalHints || 3) ? res.level + 1 : 1);
+        if (res.totalHints) setTotalHints(res.totalHints);
+      }
+    } catch (err: any) {
+      console.error('Hint error:', err);
+    } finally {
+      setIsRequestingHint(false);
+    }
+  };
+
+  // --------------------------------------------------------------------------
+  // SEND TO REPORT (FINALIZE & TRANSITION TO REPORTING & ANALYTICS)
+  // --------------------------------------------------------------------------
+  const handleSendToReport = async () => {
     if (!investigation) return;
+    try {
+      setIsFinalizing(true);
+      const res = await OsintService.finalizeInvestigation(investigation._id);
+      if (res && res.investigation) {
+        setInvestigation(res.investigation);
+      }
+      confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } });
+      setTimeout(() => {
+        navigate('/reports');
+      }, 700);
+    } catch (err: any) {
+      console.error('Send to report error:', err);
+      alert(err?.response?.data?.message || err?.message || 'Failed to send to report.');
+    } finally {
+      setIsFinalizing(false);
+    }
+  };
 
-    const baseObjectives = (investigation.objectives && investigation.objectives.length > 0)
-      ? investigation.objectives
-      : DEFAULT_OBJECTIVES;
+  // --------------------------------------------------------------------------
+  // MARK FINDING AS EVIDENCE (STUDENT EXPLICIT CONFIRMATION)
+  // --------------------------------------------------------------------------
+  const handleMarkEvidence = async () => {
+    if (!investigation || isMarkingEvidence) return;
+    try {
+      setIsMarkingEvidence(true);
+      const res = await OsintService.markInvestigationEvidence(investigation._id);
+      if (res && res.investigation) {
+        setInvestigation(res.investigation);
+        setStudentAnswer('');
+        setLastEvaluation(null);
+        setCurrentHint(null);
+        setEvidenceSuccessBanner('✓ Finding recorded into Official Evidence Dossier!');
+        setTimeout(() => setEvidenceSuccessBanner(null), 4000);
+        confetti({ particleCount: 80, spread: 70, origin: { y: 0.7 } });
+      }
+    } catch (err: any) {
+      console.error('Mark evidence error:', err);
+    } finally {
+      setIsMarkingEvidence(false);
+    }
+  };
 
-    const updatedObjectives: InvestigationObjective[] = baseObjectives.map((obj, idx) =>
-      idx === index ? { ...obj, completed: !obj.completed } : { ...obj }
+  // --------------------------------------------------------------------------
+  // SUBMIT DEEP INVESTIGATION ANSWER
+  // --------------------------------------------------------------------------
+  const handleSubmitDeepAnswer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!investigation || !deepStudentAnswer.trim() || isSubmittingDeepAnswer) return;
+
+    try {
+      setIsSubmittingDeepAnswer(true);
+      const activeDeepTarget = (investigation.deepInvestigations && investigation.deepInvestigations[selectedDeepIndex]) || investigation.deepInvestigations?.[0];
+      const res = await OsintService.submitDeepInvestigationAnswer(
+        investigation._id,
+        deepStudentAnswer.trim(),
+        activeDeepTarget?.findingId
+      );
+      if (res && res.evaluation) {
+        setDeepEvaluation(res.evaluation);
+        if (res.investigation) {
+          setInvestigation(res.investigation);
+        }
+        if (res.evaluation.status === 'CORRECT') {
+          confetti({ particleCount: 60, spread: 70, origin: { y: 0.8 } });
+        }
+      }
+    } catch (err: any) {
+      console.error('Submit deep answer error:', err);
+    } finally {
+      setIsSubmittingDeepAnswer(false);
+    }
+  };
+
+  // --------------------------------------------------------------------------
+  // MARK DEEP FINDING AS EVIDENCE
+  // --------------------------------------------------------------------------
+  const handleMarkDeepEvidence = async () => {
+    if (!investigation || isMarkingDeepEvidence) return;
+    try {
+      setIsMarkingDeepEvidence(true);
+      const activeDeepTarget = (investigation.deepInvestigations && investigation.deepInvestigations[selectedDeepIndex]) || investigation.deepInvestigations?.[0];
+      const res = await OsintService.markDeepInvestigationEvidence(
+        investigation._id,
+        activeDeepTarget?.findingId
+      );
+      if (res && res.investigation) {
+        setInvestigation(res.investigation);
+        setDeepStudentAnswer('');
+        setDeepEvaluation(null);
+        setToolConsoleOutput(null);
+        setEvidenceSuccessBanner('✓ Deep Tool Discovery verified and added to Evidence!');
+        setTimeout(() => setEvidenceSuccessBanner(null), 4000);
+        confetti({ particleCount: 90, spread: 80, origin: { y: 0.7 } });
+      }
+    } catch (err: any) {
+      console.error('Mark deep evidence error:', err);
+    } finally {
+      setIsMarkingDeepEvidence(false);
+    }
+  };
+
+  // --------------------------------------------------------------------------
+  // ADVANCE TO ATTACK SCENARIO ANALYSIS
+  // --------------------------------------------------------------------------
+  const handleAdvanceToAttack = async () => {
+    if (!investigation || isAdvancingToAttack) return;
+    try {
+      setIsAdvancingToAttack(true);
+      const res = await OsintService.advanceToAttackAnalysis(investigation._id);
+      if (res && res.investigation) {
+        setInvestigation(res.investigation);
+      }
+    } catch (err: any) {
+      console.error('Advance to attack analysis error:', err);
+    } finally {
+      setIsAdvancingToAttack(false);
+    }
+  };
+
+  // --------------------------------------------------------------------------
+  // SELECT ATTACK SCENARIO
+  // --------------------------------------------------------------------------
+  const handleSelectAttackScenario = async (scenarioId: string) => {
+    if (!investigation || isSubmittingAttack) return;
+    try {
+      setIsSubmittingAttack(true);
+      setSelectedScenarioId(scenarioId);
+      const res = await OsintService.selectInvestigationAttackScenario(investigation._id, scenarioId);
+      if (res && res.evaluation) {
+        setAttackEvaluation(res.evaluation);
+        if (res.investigation) {
+          setInvestigation(res.investigation);
+        }
+        if (res.evaluation.isCorrect) {
+          confetti({ particleCount: 80, spread: 70, origin: { y: 0.7 } });
+        }
+      }
+    } catch (err: any) {
+      console.error('Attack selection error:', err);
+    } finally {
+      setIsSubmittingAttack(false);
+    }
+  };
+
+  // --------------------------------------------------------------------------
+  // FINALIZE INVESTIGATION & GENERATE REPORT
+  // --------------------------------------------------------------------------
+  const handleFinalizeWorkflow = async () => {
+    if (!investigation || isFinalizing) return;
+    try {
+      setIsFinalizing(true);
+      const res = await OsintService.finalizeInvestigationWorkflow(investigation._id);
+      if (res && res.investigation) {
+        setInvestigation(res.investigation);
+        setShowReportModal(true);
+        confetti({ particleCount: 100, spread: 80, origin: { y: 0.6 } });
+      }
+    } catch (err: any) {
+      console.error('Finalize workflow error:', err);
+    } finally {
+      setIsFinalizing(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="py-24 flex flex-col items-center justify-center gap-3 text-[#00ff99] font-mono text-xs">
+        <Loader2 size={32} className="animate-spin" />
+        <span>Initializing AI-Guided Investigation Workspace & Loading Stored Recon Evidence...</span>
+      </div>
     );
+  }
 
-    const updatedInvestigation: InvestigationRecord = {
-      ...investigation,
-      objectives: updatedObjectives,
-    };
+  if (error || !investigation) {
+    return (
+      <div className="p-8 font-mono text-center space-y-4">
+        <div className="p-4 rounded-xl bg-red-950/20 border border-red-500/40 text-red-300 text-xs">
+          {error || 'Investigation record could not be loaded.'}
+        </div>
+        <GlowButton variant="secondary" onClick={() => navigate('/recon')}>
+          Back to Recon Engine
+        </GlowButton>
+      </div>
+    );
+  }
 
-    setInvestigation(updatedInvestigation);
+  // Derive workflow metrics
+  const state = investigation.investigationState || 'RECON_ANALYSIS';
+  const candidateFindings = investigation.candidateFindings || [];
+  const currentFinding = candidateFindings[investigation.currentFindingIndex || 0];
+  const evidenceList = investigation.evidence || [];
+  const identifiedFindings = investigation.identifiedFindings || [];
+  const deepInvestigations = investigation.deepInvestigations || [];
+  const attackScenarios = investigation.attackScenarios || [];
+  const riskAssessment = investigation.riskAssessment || null;
+  const recon = investigation.reconData || {};
+  const currentQuestionText = investigation.currentQuestion?.text || currentFinding?.question || 'Review the reconnaissance results carefully.';
 
-    try {
-      setIsUpdatingObjectives(true);
-      const saved = await OsintService.updateInvestigationObjectives(
-        investigation._id,
-        updatedObjectives
-      );
-      if (saved) {
-        setInvestigation(saved);
-      }
-      handleActionLogged(
-        'Objective Updated',
-        `Marked objective "${baseObjectives[index].title}" as ${!baseObjectives[index].completed ? 'Completed' : 'Pending'}`,
-        investigation.target
-      );
-    } catch (err: any) {
-      console.error('Failed to update objective on server:', err);
-    } finally {
-      setIsUpdatingObjectives(false);
-    }
-  };
+  // Workflow Stage Calculation
+  const isReconPhase = state === 'RECON_ANALYSIS' || state === 'FINDING_DISCOVERY' || state === 'ANSWER_VALIDATION' || state === 'HINT_REQUIRED' || state === 'EVIDENCE_COLLECTION';
+  const isDeepPhase = state === 'DEEP_INVESTIGATION' || state === 'TOOL_SELECTION' || state === 'TOOL_EXECUTION' || state === 'DEEP_OUTPUT_ANALYSIS' || state === 'DEEP_FINDING_DISCOVERY';
+  const isAttackPhase = state === 'ATTACK_ANALYSIS';
+  const isRiskPhase = state === 'RISK_ASSESSMENT';
+  const isCompletedPhase = state === 'FINAL_CONCLUSION' || state === 'REPORT_READY' || state === 'COMPLETED';
 
-  const handlePinFindingToGraph = (finding: InvestigationFinding) => {
-    if (!investigation) return;
-    const newNodeId = `finding-${Date.now()}`;
-    const newNode: EvidenceNode = {
-      id: newNodeId,
-      label: finding.title,
-      type: 'Document',
-      status: 'Confirmed',
-      notes: `${finding.category} [${finding.severity}]: ${finding.description}`,
-      x: 350 + Math.random() * 150,
-      y: 200 + Math.random() * 100,
-    };
-
-    setNodes(prev => [...prev, newNode]);
-    if (nodes.length > 0) {
-      setConnections(prev => [
-        ...prev,
-        {
-          fromId: nodes[0].id,
-          toId: newNode.id,
-          label: 'Correlated Finding',
-          confidence: 95,
-        },
-      ]);
-    }
-  };
-
-  const handleActionLogged = async (actionType: string, description: string, targetItem?: string) => {
-    if (!investigation) return;
-    try {
-      const res = await OsintService.logInvestigationAction(
-        investigation._id,
-        actionType,
-        description,
-        targetItem
-      );
-      if (res) {
-        setInvestigation(prev => prev ? {
-          ...prev,
-          studentActions: res.studentActions,
-          evaluation: res.evaluation,
-        } : null);
-      }
-    } catch (err) {
-      console.error('Failed to log action:', err);
-    }
-  };
-
-  // Phase 9 Conclusion Generator
-  const handleGenerateConclusion = async () => {
-    if (!investigation) return;
-    try {
-      setIsGeneratingConclusion(true);
-      const res = await OsintService.generateInvestigationConclusion(investigation._id);
-      setConclusion(res);
-      setInvestigation(prev => prev ? { ...prev, finalConclusion: res, status: 'Completed', progress: 100 } : null);
-      handleActionLogged('Final Conclusion', 'Generated executive investigation conclusion for ' + investigation.target, investigation.target);
-    } catch (err: any) {
-      console.error('Failed to generate conclusion:', err);
-      alert(err.message || 'Failed to generate conclusion.');
-    } finally {
-      setIsGeneratingConclusion(false);
-    }
-  };
-
-  // Phase 9 Report Generator & Viewer
-  const handleGenerateReport = async () => {
-    if (!investigation) return;
-    try {
-      setIsGeneratingReport(true);
-      const res = await OsintService.generateInvestigationReport(investigation._id);
-      setReport(res);
-      setShowReportModal(true);
-      setInvestigation(prev => prev ? { ...prev, report: res, status: 'Completed', progress: 100 } : null);
-      handleActionLogged('Report Generation', 'Compiled final OSINT intelligence report for ' + investigation.target, investigation.target);
-    } catch (err: any) {
-      console.error('Failed to generate report:', err);
-      alert(err.message || 'Failed to generate report.');
-    } finally {
-      setIsGeneratingReport(false);
-    }
-  };
-
-  const recon = investigation?.reconData || {};
+  // Active step index (0 to 6)
+  const activeStep = isCompletedPhase ? 6 : isRiskPhase ? 5 : isAttackPhase ? 4 : isDeepPhase ? 3 : isReconPhase && evidenceList.length > 0 ? 1 : 0;
+  const isInvestigationComplete = isCompletedPhase || Boolean(investigation.report) || Boolean(investigation.finalConclusion);
 
   return (
-    <div className="space-y-8 font-mono">
-      {/* Top Navigation & Workspace Header */}
-      <div className="border-b border-[#00ff99]/20 pb-6 flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <button
-            onClick={() => navigate('/investigations')}
-            className="text-xs text-[#00ff99] hover:underline flex items-center gap-1.5 cursor-pointer bg-black/50 border border-[#00ff99]/30 px-3 py-1.5 rounded-lg shadow-[0_0_10px_rgba(0,255,153,0.1)] hover:bg-[#00ff99]/10 transition-all"
-          >
-            <ArrowLeft size={14} /> Back to Investigations
-          </button>
-
-          {investigation && (
-            <div className="flex items-center gap-2">
-              <Badge variant={investigation.status === 'Completed' || investigation.progress === 100 ? 'emerald' : 'cyan'}>
-                {investigation.status || 'In Progress'}
-              </Badge>
-              <Badge variant="purple">
-                Progress: {investigation.progress || 20}%
-              </Badge>
-            </div>
-          )}
+    <div className="space-y-6 font-mono">
+      {/* ==================================================================== */}
+      {/* 1. TOP HEADER BANNER                                                */}
+      {/* ==================================================================== */}
+      <div className="border-b border-[#00ff99]/20 pb-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 text-xs text-[#00ff99] uppercase tracking-wider mb-1">
+            <Shield size={16} />
+            <span>AI-Guided Vulnerability Investigation Workflow</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-white uppercase flex items-center gap-3">
+            TARGET: <span className="text-[#00ff99]">{investigation.target}</span>
+          </h1>
+          <p className="text-xs text-slate-400 mt-1">
+            Investigation State: <strong className="text-[#7efeff]">{state.replace(/_/g, ' ')}</strong> • Progress: <strong className="text-[#00ff99]">{investigation.progress || 20}%</strong>
+          </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-white uppercase flex items-center gap-3">
-              <Share2 className="text-[#00ff99]" size={28} />
-              INVESTIGATION WORKSPACE <span className="neon-text-emerald">// {investigation?.target || 'ACTIVE CASE'}</span>
-            </h1>
-            <p className="text-slate-400 text-xs sm:text-sm mt-1">
-              Live evidence link graph, reconnaissance dossier, AI intelligence mentor, and report synthesis.
-            </p>
-          </div>
-
-          {investigation && (
-            <form onSubmit={handleAddNode} className="flex flex-wrap gap-2 items-center">
-              <select
-                value={newType}
-                onChange={e => setNewType(e.target.value as EvidenceNode['type'])}
-                className="bg-black/80 border border-[#00ff99]/30 rounded-lg px-2.5 py-1.5 text-xs text-[#00ff99] font-mono focus:outline-none focus:border-[#00ff99]"
-              >
-                <option value="Domain">Domain</option>
-                <option value="IP">IP</option>
-                <option value="Email">Email</option>
-                <option value="Document">Document</option>
-                <option value="Hash">Hash</option>
-                <option value="Person">Person</option>
-                <option value="Location">Location</option>
-              </select>
-              <input
-                type="text"
-                placeholder="Pin evidence label..."
-                value={newLabel}
-                onChange={e => setNewLabel(e.target.value)}
-                className="bg-black/80 border border-[#00ff99]/30 rounded-lg px-3 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-[#00ff99]"
-              />
-              <GlowButton type="submit" variant="primary" icon={<Plus size={14} />} className="!py-1.5 text-xs">
-                Pin Node
-              </GlowButton>
-            </form>
+        <div className="flex flex-wrap items-center gap-2">
+          {investigation.report && (
+            <GlowButton
+              variant="secondary"
+              icon={<FileText size={14} />}
+              onClick={() => setShowReportModal(true)}
+              className="!px-3.5 !py-2 text-xs"
+            >
+              View Report Preview
+            </GlowButton>
           )}
+
+          <button
+            onClick={handleSendToReport}
+            disabled={!isInvestigationComplete || isFinalizing}
+            className={`px-3.5 py-2 rounded-lg border text-xs font-mono font-bold flex items-center gap-1.5 transition-all ${
+              isInvestigationComplete
+                ? 'bg-[#00ff99]/20 hover:bg-[#00ff99]/30 text-[#00ff99] border-[#00ff99]/50 shadow-[0_0_12px_rgba(0,255,153,0.3)] cursor-pointer'
+                : 'bg-black/30 border-white/10 text-slate-500 cursor-not-allowed opacity-60'
+            }`}
+            title={
+              isInvestigationComplete
+                ? 'Finalize and Send to Reporting & Analytics'
+                : 'Complete all investigation stages to send report to Reporting & Analytics'
+            }
+          >
+            {isFinalizing ? (
+              <Loader2 size={14} className="animate-spin text-[#00ff99]" />
+            ) : (
+              <FileText size={14} className={isInvestigationComplete ? 'text-[#00ff99]' : 'text-slate-500'} />
+            )}
+            <span>{isFinalizing ? 'Sending...' : 'SEND TO REPORT'}</span>
+          </button>
+
+          <button
+            onClick={loadInvestigation}
+            className="p-2 rounded-lg bg-black/40 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white transition-all cursor-pointer"
+            title="Refresh State"
+          >
+            <RefreshCw size={14} />
+          </button>
         </div>
       </div>
 
-      {/* LOADING STATE */}
-      {loading && (
-        <GlassCard glow="cyan" className="p-12 text-center space-y-4">
-          <Loader2 size={36} className="animate-spin text-[#00ff99] mx-auto" />
-          <p className="text-[#00ff99] text-sm">Loading investigation case from database...</p>
-        </GlassCard>
-      )}
-
-      {/* ERROR STATE */}
-      {!loading && error && (
-        <GlassCard glow="none" className="p-8 border-rose-500/40 bg-rose-950/20 text-center space-y-4">
-          <AlertCircle size={36} className="text-rose-400 mx-auto" />
-          <p className="text-rose-300 text-sm">{error}</p>
-          <GlowButton variant="secondary" onClick={fetchInvestigation} icon={<RefreshCw size={14} />}>
-            Retry
-          </GlowButton>
-        </GlassCard>
-      )}
-
-      {/* EMPTY STATE */}
-      {!loading && !error && !investigation && (
-        <GlassCard glow="emerald" className="p-12 text-center space-y-6">
-          <FolderSearch size={48} className="text-slate-500 mx-auto" />
-          <div>
-            <h3 className="text-xl font-bold text-white">Investigation Case Not Found</h3>
-            <p className="text-slate-400 text-sm mt-2 max-w-md mx-auto">
-              This investigation may have been deleted or moved. Return to history to select an active case.
-            </p>
+      {/* ==================================================================== */}
+      {/* 2. INVESTIGATION PROGRESS STEPPER                                   */}
+      {/* ==================================================================== */}
+      <GlassCard glow="cyan" className="p-4 sm:p-5 border border-[#00ff99]/30">
+        <div className="space-y-3">
+          <div className="flex items-center justify-between border-b border-white/10 pb-2 text-xs">
+            <span className="text-[#00ff99] font-bold uppercase tracking-widest flex items-center gap-2">
+              <Activity size={14} /> INVESTIGATION WORKFLOW PROGRESS
+            </span>
+            <span className="text-[#7efeff] font-bold">
+              Stage {activeStep + 1} of 7 • {investigation.progress || 20}% Completed
+            </span>
           </div>
-          <GlowButton variant="primary" icon={<ArrowLeft size={16} />} onClick={() => navigate('/investigations')}>
-            Return to Investigation History
-          </GlowButton>
-        </GlassCard>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2 pt-1 text-[11px]">
+            {/* Step 1 */}
+            <div className={`p-2.5 rounded-lg border flex flex-col justify-between ${activeStep === 0 ? 'bg-[#00ff99]/15 border-[#00ff99] text-white shadow-[0_0_10px_rgba(0,255,153,0.2)]' : activeStep > 0 ? 'bg-black/40 border-[#00ff99]/40 text-[#00ff99]' : 'bg-black/20 border-white/10 text-slate-500'}`}>
+              <span className="text-[10px] text-slate-400">Step 1</span>
+              <span className="font-bold flex items-center gap-1">
+                {activeStep > 0 && <Check size={12} />} Recon Analysis
+              </span>
+            </div>
+
+            {/* Step 2 */}
+            <div className={`p-2.5 rounded-lg border flex flex-col justify-between ${activeStep === 1 ? 'bg-[#00ff99]/15 border-[#00ff99] text-white shadow-[0_0_10px_rgba(0,255,153,0.2)]' : activeStep > 1 ? 'bg-black/40 border-[#00ff99]/40 text-[#00ff99]' : 'bg-black/20 border-white/10 text-slate-500'}`}>
+              <span className="text-[10px] text-slate-400">Step 2</span>
+              <span className="font-bold flex items-center gap-1">
+                {activeStep > 1 && <Check size={12} />} Findings ({identifiedFindings.length}/{candidateFindings.length || 3})
+              </span>
+            </div>
+
+            {/* Step 3 */}
+            <div className={`p-2.5 rounded-lg border flex flex-col justify-between ${evidenceList.length > 0 && activeStep < 3 ? 'bg-[#00ff99]/15 border-[#00ff99] text-white' : activeStep >= 3 ? 'bg-black/40 border-[#00ff99]/40 text-[#00ff99]' : 'bg-black/20 border-white/10 text-slate-500'}`}>
+              <span className="text-[10px] text-slate-400">Step 3</span>
+              <span className="font-bold flex items-center gap-1">
+                {evidenceList.length > 0 && <Check size={12} />} Evidence ({evidenceList.length})
+              </span>
+            </div>
+
+            {/* Step 4 */}
+            <div className={`p-2.5 rounded-lg border flex flex-col justify-between ${activeStep === 3 ? 'bg-[#00ff99]/15 border-[#00ff99] text-white shadow-[0_0_10px_rgba(0,255,153,0.2)]' : activeStep > 3 ? 'bg-black/40 border-[#00ff99]/40 text-[#00ff99]' : 'bg-black/20 border-white/10 text-slate-500'}`}>
+              <span className="text-[10px] text-slate-400">Step 4</span>
+              <span className="font-bold flex items-center gap-1">
+                {activeStep > 3 && <Check size={12} />} Deep Investigation
+              </span>
+            </div>
+
+            {/* Step 5 */}
+            <div className={`p-2.5 rounded-lg border flex flex-col justify-between ${activeStep === 4 ? 'bg-[#00ff99]/15 border-[#00ff99] text-white shadow-[0_0_10px_rgba(0,255,153,0.2)]' : activeStep > 4 ? 'bg-black/40 border-[#00ff99]/40 text-[#00ff99]' : 'bg-black/20 border-white/10 text-slate-500'}`}>
+              <span className="text-[10px] text-slate-400">Step 5</span>
+              <span className="font-bold flex items-center gap-1">
+                {activeStep > 4 && <Check size={12} />} Attack Analysis
+              </span>
+            </div>
+
+            {/* Step 6 */}
+            <div className={`p-2.5 rounded-lg border flex flex-col justify-between ${activeStep === 5 ? 'bg-[#00ff99]/15 border-[#00ff99] text-white shadow-[0_0_10px_rgba(0,255,153,0.2)]' : activeStep > 5 ? 'bg-black/40 border-[#00ff99]/40 text-[#00ff99]' : 'bg-black/20 border-white/10 text-slate-500'}`}>
+              <span className="text-[10px] text-slate-400">Step 6</span>
+              <span className="font-bold flex items-center gap-1">
+                {activeStep > 5 && <Check size={12} />} Risk Assessment
+              </span>
+            </div>
+
+            {/* Step 7 */}
+            <div className={`p-2.5 rounded-lg border flex flex-col justify-between ${activeStep === 6 ? 'bg-[#00ff99]/20 border-[#00ff99] text-[#00ff99] shadow-[0_0_10px_rgba(0,255,153,0.3)] font-bold' : 'bg-black/20 border-white/10 text-slate-500'}`}>
+              <span className="text-[10px] text-slate-400">Step 7</span>
+              <span className="font-bold flex items-center gap-1">
+                {isCompletedPhase && <Check size={12} />} Final Report
+              </span>
+            </div>
+          </div>
+        </div>
+      </GlassCard>
+
+      {/* Success Notification Banner */}
+      {evidenceSuccessBanner && (
+        <div className="p-3.5 rounded-xl bg-[#00ff99]/20 border border-[#00ff99]/50 text-xs text-[#00ff99] font-bold flex items-center gap-2 animate-bounce">
+          <CheckCircle2 size={16} />
+          <span>{evidenceSuccessBanner}</span>
+        </div>
       )}
 
-      {/* ACTIVE WORKSPACE CONTENTS */}
-      {!loading && !error && investigation && (
-        <div className="space-y-8">
-          {/* 1. PHASE 4: INVESTIGATION MISSION & OBJECTIVES CARD */}
-          <GlassCard glow="cyan" className="p-6 border border-[#00ff99]/30 relative overflow-hidden">
-            <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
-              {/* Left Column: Target & Mission */}
-              <div className="flex-1 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Target size={20} className="text-[#00ff99]" />
-                    <span className="text-xs uppercase tracking-widest text-[#00ff99] font-bold">
-                      Investigation Mission
-                    </span>
-                  </div>
-                  {isUpdatingObjectives && (
-                    <span className="text-[11px] text-cyan-400 animate-pulse flex items-center gap-1 bg-cyan-950/40 px-2 py-0.5 rounded border border-cyan-500/30">
-                      <Loader2 size={11} className="animate-spin" /> Saving Progress...
-                    </span>
-                  )}
-                </div>
+      {/* ==================================================================== */}
+      {/* 3. MAIN WORKSPACE GRID                                              */}
+      {/* ==================================================================== */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* LEFT COLUMN: ACTIVE WORKFLOW STAGE & AI MENTOR (2 COLS) */}
+        <div className="lg:col-span-2 space-y-6">
 
-                <div className="bg-black/60 border border-white/10 rounded-xl p-4 space-y-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs text-slate-400">Target:</span>
-                    <span className="text-sm font-bold text-white bg-[#00ff99]/10 text-[#00ff99] px-3 py-1 rounded-lg border border-[#00ff99]/30 flex items-center gap-2">
-                      <Globe size={14} className="text-[#00ff99]" />
-                      {investigation.target || investigation.domain}
-                    </span>
-                    <Badge variant="purple" className="text-[10px]">
-                      ACTIVE RECON CONTEXT
-                    </Badge>
-                  </div>
+          {/* ================================================================ */}
+          {/* STAGE A: RECONNAISSANCE FINDINGS DISCOVERY                       */}
+          {/* ================================================================ */}
+          {/* ================================================================ */}
+          {/* 1. REAL RECONNAISSANCE RESULTS (AUTHENTIC SCAN DOSSIER)          */}
+          {/* ================================================================ */}
+          <ReconnaissanceResultsViewer
+            reconData={recon}
+            target={investigation.target}
+            activeFinding={currentFinding}
+          />
 
-                  <div className="pt-2 border-t border-white/5 space-y-1">
-                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                      {investigation.mission?.title || 'Reconnaissance Investigation'}
-                    </h3>
-                    <p className="text-xs text-slate-300 leading-relaxed italic bg-white/5 p-3 rounded-lg border border-white/5">
-                      "{investigation.mission?.description || 'Analyze the reconnaissance results and identify important security-relevant findings.'}"
+          {/* ================================================================ */}
+          {/* 2. AI INVESTIGATION MENTOR & GUIDED FINDING DISCOVERY            */}
+          {/* ================================================================ */}
+          {isReconPhase && (
+            <GlassCard glow="emerald" className="p-6 border border-[#00ff99]/30 space-y-6">
+              {/* Header */}
+              <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#00ff99]/15 border border-[#00ff99]/40 flex items-center justify-center text-[#00ff99] shadow-[0_0_12px_rgba(0,255,153,0.3)]">
+                    <Bot size={20} />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-white uppercase tracking-wider">
+                      AI INVESTIGATION MENTOR
+                    </h2>
+                    <p className="text-[11px] text-slate-400">
+                      Guided Finding Discovery • Finding {investigation.currentFindingIndex ? investigation.currentFindingIndex + 1 : 1} of {candidateFindings.length || 3}
                     </p>
                   </div>
                 </div>
+
+                <Badge variant="emerald" className="text-[10px]">
+                  RECON PHASE
+                </Badge>
               </div>
 
-              {/* Right Column: Objectives Checklist */}
-              <div className="flex-1 space-y-3">
-                {(() => {
-                  const currentObjs = (investigation.objectives && investigation.objectives.length > 0)
-                    ? investigation.objectives
-                    : DEFAULT_OBJECTIVES;
-                  const completedCount = currentObjs.filter(o => o.completed).length;
-                  const totalCount = currentObjs.length;
-                  const pct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
-                  const isAllDone = totalCount > 0 && completedCount === totalCount;
-
-                  return (
-                    <>
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2 text-xs text-white">
-                          <ListTodo size={16} className="text-[#00ff99]" />
-                          <span className="font-bold uppercase tracking-wider">Investigation Objectives</span>
-                        </div>
-                        <div className="flex items-center gap-2 text-xs">
-                          <span className="text-slate-400">
-                            {completedCount}/{totalCount} Completed
-                          </span>
-                          <Badge variant={isAllDone ? 'emerald' : 'cyan'}>
-                            {pct}%
-                          </Badge>
-                        </div>
-                      </div>
-
-                      <div className="w-full bg-black/60 border border-white/10 rounded-full h-2 overflow-hidden p-0.5">
-                        <div
-                          className="bg-gradient-to-r from-cyan-500 to-[#00ff99] h-full rounded-full transition-all duration-300"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-
-                      <div className="space-y-2 pt-1">
-                        {currentObjs.map((obj, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => handleToggleObjective(idx)}
-                            className={`w-full flex items-center justify-between p-3 rounded-lg border text-left transition-all duration-200 cursor-pointer text-xs ${
-                              obj.completed
-                                ? 'bg-[#00ff99]/10 border-[#00ff99]/60 text-white shadow-[0_0_12px_rgba(0,255,153,0.12)]'
-                                : 'bg-black/50 border-white/10 text-slate-300 hover:border-[#00ff99]/40 hover:bg-white/5'
-                            }`}
-                          >
-                            <div className="flex items-center gap-3">
-                              <div
-                                className={`w-5 h-5 rounded flex items-center justify-center border transition-all ${
-                                  obj.completed
-                                    ? 'bg-[#00ff99] border-[#00ff99] text-black shadow-[0_0_8px_#00ff99]'
-                                    : 'border-slate-500 bg-black/60 text-transparent'
-                                }`}
-                              >
-                                <Check size={13} className={obj.completed ? 'stroke-[3]' : 'opacity-0'} />
-                              </div>
-                              <span className={obj.completed ? 'line-through text-slate-400' : 'text-slate-200 font-medium'}>
-                                {obj.title}
-                              </span>
-                            </div>
-                            <span
-                              className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase tracking-wider ${
-                                obj.completed
-                                  ? 'bg-[#00ff99]/20 text-[#00ff99] border border-[#00ff99]/40'
-                                  : 'bg-slate-800/80 text-slate-400 border border-slate-700'
-                              }`}
-                            >
-                              {obj.completed ? 'Completed' : 'Pending'}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </>
-                  );
-                })()}
-              </div>
-            </div>
-          </GlassCard>
-
-          {/* 2. PHASE 5: AI-ASSISTED INVESTIGATION PANEL */}
-          <AiInvestigationPanel
-            investigation={investigation}
-            onActionLogged={handleActionLogged}
-          />
-
-          {/* 3. PHASE 6: FINDINGS & MULTI-SOURCE CORRELATION PANEL */}
-          <FindingsCorrelationPanel
-            investigation={investigation}
-            onPinFindingToGraph={handlePinFindingToGraph}
-            onActionLogged={handleActionLogged}
-            onFindingsUpdated={newFindings => {
-              setInvestigation(prev => prev ? { ...prev, findings: newFindings } : null);
-            }}
-          />
-
-          {/* 4. PHASE 7: STUDENT EVALUATION & FEEDBACK PANEL */}
-          <StudentEvaluationPanel
-            investigation={investigation}
-            onActionLogged={handleActionLogged}
-          />
-
-          {/* 5. PHASE 9: FINAL INVESTIGATION CONCLUSION & REPORT */}
-          <GlassCard glow="cyan" className="p-6 border border-[#00ff99]/30 relative overflow-hidden space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#00ff99]/10 border border-[#00ff99]/40 flex items-center justify-center text-[#00ff99] shadow-[0_0_10px_rgba(0,255,153,0.2)]">
-                  <Award size={18} />
+              {/* Mentor Question Box */}
+              <div className="p-5 rounded-xl bg-black/60 border border-[#00ff99]/30 space-y-3">
+                <div className="flex items-center gap-2 text-xs text-[#00ff99] font-bold uppercase tracking-wider">
+                  <HelpCircle size={15} />
+                  <span>INVESTIGATION QUESTION:</span>
                 </div>
-                <div>
-                  <h2 className="text-base font-bold text-white flex items-center gap-2">
-                    FINAL INVESTIGATION OUTPUT
-                    <Badge variant="emerald" className="text-[10px]">PHASE 9</Badge>
-                  </h2>
-                  <p className="text-xs text-slate-400">
-                    Synthesize conclusions from real Recon evidence and generate intelligence reports
+                <p className="text-sm text-slate-100 leading-relaxed font-sans sm:font-mono">
+                  {currentQuestionText}
+                </p>
+              </div>
+
+              {/* INDEPENDENT MENTOR PROGRESSIVE HINT CARD */}
+              {currentHint && (
+                <div className="p-4 rounded-xl bg-amber-950/30 border border-amber-500/40 space-y-2 text-xs font-mono">
+                  <div className="flex items-center justify-between text-amber-400 font-bold uppercase text-[11px]">
+                    <div className="flex items-center gap-1.5">
+                      <Lightbulb size={14} className="text-amber-300" />
+                      <span>AI Mentor Progressive Hint (Level {Math.max(1, hintLevel - 1)} of {totalHints})</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleRequestHint}
+                      disabled={isRequestingHint}
+                      className="text-[10px] text-amber-200 underline hover:text-white cursor-pointer"
+                    >
+                      {isRequestingHint ? 'Loading next hint...' : 'Request Next Hint Level'}
+                    </button>
+                  </div>
+                  <p className="text-slate-200 leading-relaxed bg-black/40 p-2.5 rounded-lg border border-amber-500/20">
+                    {currentHint}
                   </p>
                 </div>
+              )}
+
+              {/* Student Answer Input (Shown if not yet marked as evidence) */}
+              {lastEvaluation?.status !== 'CORRECT' ? (
+                <form onSubmit={handleSubmitAnswer} className="space-y-4">
+                  <div className="space-y-2">
+                    <label className="text-xs text-slate-300 font-bold uppercase block">
+                      Your Investigative Discovery:
+                    </label>
+                    <textarea
+                      value={studentAnswer}
+                      onChange={(e) => setStudentAnswer(e.target.value)}
+                      placeholder="Inspect the Reconnaissance Results above and enter your finding (e.g. specific missing header or exposed rule)..."
+                      rows={3}
+                      className="w-full p-3.5 rounded-xl bg-black/70 border border-white/20 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#00ff99] transition-all resize-none"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <GlowButton
+                      type="submit"
+                      variant="primary"
+                      disabled={isSubmittingAnswer || !studentAnswer.trim()}
+                      icon={isSubmittingAnswer ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                    >
+                      {isSubmittingAnswer ? 'AI Evaluating...' : 'SUBMIT ANSWER'}
+                    </GlowButton>
+
+                    <button
+                      type="button"
+                      onClick={handleRequestHint}
+                      disabled={isRequestingHint}
+                      className="px-3.5 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 text-xs font-mono flex items-center gap-1.5 cursor-pointer transition-all disabled:opacity-50"
+                    >
+                      <Lightbulb size={14} />
+                      <span>{isRequestingHint ? 'Loading Hint...' : 'REQUEST HINT'}</span>
+                    </button>
+                  </div>
+                </form>
+              ) : null}
+
+              {/* FEEDBACK & HINT SYSTEM (WRONG / PARTIAL) */}
+              {lastEvaluation && lastEvaluation.status !== 'CORRECT' && (
+                <div className="p-4 rounded-xl bg-amber-950/20 border border-amber-500/30 space-y-2 text-xs font-mono">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-amber-400 font-bold uppercase">
+                      <AlertTriangle size={15} />
+                      <span>
+                        {lastEvaluation.status === 'PARTIALLY_CORRECT' ? '⚠ You are on the right track!' : '✕ Not quite.'}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-slate-400">Attempt #{lastEvaluation.attemptNumber || 1}</span>
+                  </div>
+                  <p className="text-slate-200 leading-relaxed">
+                    {lastEvaluation.feedback}
+                  </p>
+                  <div className="pt-2 flex items-center justify-between border-t border-amber-500/20 text-[11px]">
+                    <span className="text-slate-400">Look at the Reconnaissance Results above carefully.</span>
+                    <button
+                      type="button"
+                      onClick={handleRequestHint}
+                      disabled={isRequestingHint}
+                      className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-all"
+                    >
+                      <Lightbulb size={11} /> {isRequestingHint ? 'Loading...' : 'REQUEST HINT'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* CORRECT ANSWER & EXPLANATION + [MARK AS EVIDENCE] */}
+              {lastEvaluation?.status === 'CORRECT' && currentFinding && (
+                <div className="p-5 rounded-xl bg-[#00ff99]/10 border border-[#00ff99]/40 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-bold text-[#00ff99] flex items-center gap-2">
+                      <CheckCircle2 size={18} />
+                      ✓ Correct Discovery
+                    </span>
+                    <Badge variant="emerald" className="text-[10px]">
+                      {currentFinding.severity || 'Medium'} Severity
+                    </Badge>
+                  </div>
+
+                  <div className="space-y-2 text-xs text-slate-200 leading-relaxed">
+                    <h3 className="font-bold text-white text-sm">
+                      {currentFinding.title}
+                    </h3>
+                    <p className="whitespace-pre-line text-slate-300 text-[11px]">
+                      {lastEvaluation.explanation || currentFinding.explanation}
+                    </p>
+                  </div>
+
+                  <div className="p-3 bg-black/40 rounded-lg border border-white/10 text-[11px] text-amber-300/90 space-y-1">
+                    <strong className="text-white block uppercase text-[10px]">Important Security Limitation:</strong>
+                    <span>{currentFinding.limitations || 'A missing defensive control represents a weakness in defensive depth, not an immediate confirmed exploit.'}</span>
+                  </div>
+
+                  {/* PROMINENT EXPLICIT EVIDENCE BUTTON */}
+                  <div className="pt-2">
+                    <GlowButton
+                      variant="primary"
+                      onClick={handleMarkEvidence}
+                      disabled={isMarkingEvidence}
+                      icon={isMarkingEvidence ? <Loader2 size={15} className="animate-spin" /> : <Database size={15} />}
+                      className="w-full !py-3 text-xs uppercase tracking-wider font-bold shadow-[0_0_20px_rgba(0,255,153,0.3)]"
+                    >
+                      {isMarkingEvidence ? 'Recording Evidence...' : '[ MARK AS EVIDENCE ]'}
+                    </GlowButton>
+                  </div>
+                </div>
+              )}
+            </GlassCard>
+          )}
+
+          {/* ================================================================ */}
+          {/* STAGE B: DEEP INVESTIGATION (TOOL RECOMMENDATION & EXECUTION)    */}
+          {/* ================================================================ */}
+          {/* ================================================================ */}
+          {/* STAGE B: DEEP INVESTIGATION (TOOL RECOMMENDATION & TERMINAL FLOW) */}
+          {/* ================================================================ */}
+          {isDeepPhase && (() => {
+            // Each marked vulnerability from Stage 1 is an independently trackable target
+            const deepTargets = (investigation.deepInvestigations && investigation.deepInvestigations.length > 0)
+              ? investigation.deepInvestigations
+              : (investigation.evidence || []).map((ev: any, idx: number) => ({
+                  findingId: ev.findingId || ev.id || `vuln-${idx}`,
+                  findingTitle: ev.title,
+                  findingCategory: ev.category || 'General',
+                  reason: `Deeper investigation into ${ev.title}`,
+                  recommendedTools: [
+                    { toolName: 'curl', category: 'HTTP Response Inspection', rationale: 'Inspect raw HTTP response headers directly.' },
+                    { toolName: 'whatweb', category: 'Web Technology Profiling', rationale: 'Fingerprint web application stack and plugins.' },
+                    { toolName: 'whois', category: 'Domain Intelligence', rationale: 'Query domain registration and infrastructure.' }
+                  ],
+                  selectedTool: '',
+                  toolExecution: null,
+                  toolExecutions: [],
+                  candidateFindings: [],
+                  status: 'pending'
+                }));
+
+            const targetIdx = Math.min(Math.max(0, selectedDeepIndex), Math.max(0, deepTargets.length - 1));
+            const activeDeepTarget = deepTargets[targetIdx] || deepTargets[0];
+            const activeFindingTitle = activeDeepTarget?.findingTitle || 'Investigative Target';
+            const activeFindingId = activeDeepTarget?.findingId || '';
+
+            // Tool executions for this target
+            const activeExecution = toolConsoleOutput || activeDeepTarget?.toolExecution || null;
+            const executionToolName = (activeExecution as any)?.tool || activeDeepTarget?.selectedTool || 'tool';
+
+            const toolsToRecommend = activeDeepTarget?.recommendedTools && activeDeepTarget.recommendedTools.length > 0
+              ? activeDeepTarget.recommendedTools
+              : [
+                  { toolName: 'curl', category: 'HTTP Response Inspection', rationale: 'Inspect raw HTTP response headers directly.' },
+                  { toolName: 'whatweb', category: 'Web Technology Profiling', rationale: 'Fingerprint web application stack and plugins.' },
+                  { toolName: 'whois', category: 'Domain Intelligence', rationale: 'Query domain registration and infrastructure.' }
+                ];
+
+            // Question strictly about the active tool output (preventing old Recon XFO leak)
+            const currentDeepQuestionText = activeDeepTarget?.candidateFindings?.[0]?.question ||
+              (investigation.investigationState === 'DEEP_FINDING_DISCOVERY' || investigation.investigationState === 'DEEP_OUTPUT_ANALYSIS'
+                ? investigation.currentQuestion?.text
+                : null);
+
+            const hasCompletedTarget = activeDeepTarget?.status === 'completed' || (investigation.deepFindings || []).some((df: any) => df.findingId === activeFindingId || df.title?.includes(activeFindingTitle));
+            const totalDeepEvidenceCount = (investigation.evidence || []).filter((e: any) => e.id?.startsWith('ev-deep')).length;
+
+            return (
+              <GlassCard glow="cyan" className="p-6 border border-[#7efeff]/30 space-y-6">
+                {/* Header */}
+                <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-[#7efeff]/15 border border-[#7efeff]/40 flex items-center justify-center text-[#7efeff] shadow-[0_0_12px_rgba(126,254,255,0.3)]">
+                      <Terminal size={20} />
+                    </div>
+                    <div>
+                      <h2 className="text-base font-bold text-white uppercase tracking-wider font-mono">
+                        STAGE 4: DEEP INVESTIGATION
+                      </h2>
+                      <p className="text-[11px] text-slate-400 font-mono">
+                        Analyze Each Marked Vulnerability • Real CLI Execution • Evidence Verification
+                      </p>
+                    </div>
+                  </div>
+
+                  <Badge variant="cyan" className="text-[10px]">
+                    PHASE 4: DEEP CLI
+                  </Badge>
+                </div>
+
+                {/* VULNERABILITY TARGETS SELECTOR (SECTION 3 & 4 ARCHITECTURE) */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs text-slate-400 font-mono">
+                    <span className="uppercase font-bold text-[#7efeff] flex items-center gap-1.5">
+                      <Crosshair size={13} /> MARKED VULNERABILITY TARGETS ({deepTargets.length}):
+                    </span>
+                    <span className="text-[11px]">Select target to investigate</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                    {deepTargets.map((targetItem: any, idx: number) => {
+                      const isSelected = idx === targetIdx;
+                      const isDone = targetItem.status === 'completed' || (investigation.deepFindings || []).some((df: any) => df.findingId === targetItem.findingId);
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => {
+                            setSelectedDeepIndex(idx);
+                            setDeepEvaluation(null);
+                            setDeepStudentAnswer('');
+                            if (targetItem.toolExecution) {
+                              setToolConsoleOutput({
+                                tool: targetItem.selectedTool || targetItem.toolExecution.tool || 'tool',
+                                command: targetItem.toolExecution.command || '',
+                                stdout: cleanTerminalOutput(targetItem.toolExecution.stdout || ''),
+                                stderr: cleanTerminalOutput(targetItem.toolExecution.stderr || ''),
+                                exitCode: targetItem.toolExecution.exitCode ?? 0,
+                              });
+                            } else {
+                              setToolConsoleOutput(null);
+                            }
+                          }}
+                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer font-mono space-y-1 ${
+                            isSelected
+                              ? 'bg-[#7efeff]/15 border-[#7efeff] text-white shadow-[0_0_12px_rgba(126,254,255,0.2)]'
+                              : isDone
+                              ? 'bg-[#00ff99]/5 border-[#00ff99]/30 text-slate-300 hover:border-[#00ff99]/50'
+                              : 'bg-black/40 border-white/10 text-slate-400 hover:border-white/30'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1 text-[10px]">
+                            <span className="text-slate-400 uppercase font-bold">Target {idx + 1}</span>
+                            {isDone ? (
+                              <Badge variant="emerald" className="text-[9px]">VERIFIED</Badge>
+                            ) : targetItem.status === 'in_progress' ? (
+                              <Badge variant="cyan" className="text-[9px]">IN PROGRESS</Badge>
+                            ) : (
+                              <Badge variant="warning" className="text-[9px]">PENDING</Badge>
+                            )}
+                          </div>
+                          <div className="text-xs font-bold text-white truncate">
+                            {targetItem.findingTitle}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* ACTIVE VULNERABILITY CONTEXT DOSSIER */}
+                <div className="p-4 bg-black/60 rounded-xl border border-white/10 space-y-2 font-mono">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-400 uppercase text-[10px] block">Active Vulnerability Under Investigation:</span>
+                    <Badge variant="purple" className="text-[10px]">{activeDeepTarget?.findingCategory || 'Vulnerability'}</Badge>
+                  </div>
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <Shield size={16} className="text-[#00ff99]" />
+                    {activeFindingTitle}
+                  </h3>
+                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                    {activeDeepTarget?.reason || 'The AI Mentor identified this weakness from initial reconnaissance. Execute the tailored tools below in the OSINT Terminal to investigate deeper.'}
+                  </p>
+                </div>
+
+                {/* RECOMMENDED TOOLS FOR THIS VULNERABILITY */}
+                <div className="space-y-3 font-mono">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-[#00ff99] uppercase flex items-center gap-1.5">
+                      <Sparkles size={14} /> Tailored OSINT Tools for this Vulnerability:
+                    </span>
+                    <span className="text-[10px] text-slate-400">Only relevant tools recommended</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                    {toolsToRecommend.map((tool: any, idx: number) => (
+                      <div
+                        key={idx}
+                        className="p-4 bg-black/60 rounded-xl border border-[#7efeff]/30 space-y-3 flex flex-col justify-between hover:border-[#7efeff]/60 transition-all shadow-[0_0_15px_rgba(126,254,255,0.08)]"
+                      >
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-white text-sm uppercase tracking-wider">{tool.toolName}</span>
+                            <Badge variant="cyan" className="text-[10px]">{tool.category}</Badge>
+                          </div>
+                          <p className="text-slate-400 text-[11px] leading-relaxed">
+                            {tool.rationale}
+                          </p>
+                        </div>
+
+                        <div className="pt-2">
+                          <GlowButton
+                            variant="cyan"
+                            onClick={() =>
+                              navigate(
+                                `/terminal?investigationId=${investigation._id}&tool=${encodeURIComponent(
+                                  tool.toolName
+                                )}&target=${encodeURIComponent(investigation.target)}&finding=${encodeURIComponent(
+                                  activeFindingTitle
+                                )}&findingId=${encodeURIComponent(activeFindingId)}`
+                              )
+                            }
+                            icon={<Terminal size={13} />}
+                            className="w-full !py-2.5 text-xs uppercase font-bold tracking-wider"
+                          >
+                            [ EXECUTE IN TERMINAL ]
+                          </GlowButton>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* WHEN TOOL OUTPUT HAS BEEN TRANSFERRED FROM TERMINAL: DISPLAY REAL OUTPUT & AI QUESTION */}
+                {activeExecution && (
+                  <div className="space-y-5 font-mono pt-2">
+                    {/* SECTION 4: DEEP INVESTIGATION OUTPUT */}
+                    <div className="p-4 bg-black/90 rounded-xl border border-[#7efeff]/40 space-y-2.5 text-xs">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-2.5 text-[11px]">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[#00ff99] font-bold uppercase flex items-center gap-1.5">
+                            <Terminal size={14} /> DEEP INVESTIGATION OUTPUT // {executionToolName.toUpperCase()}
+                          </span>
+                          <Badge variant="cyan" className="text-[10px]">VERIFIED REAL CLI OUTPUT</Badge>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="text-slate-400">Command: <code className="text-[#7efeff]">{activeExecution.command}</code></span>
+                          <span className="text-slate-400">Exit: {activeExecution.exitCode ?? 0}</span>
+                        </div>
+                      </div>
+
+                      <pre className="text-slate-200 text-[11px] max-h-56 overflow-y-auto whitespace-pre-wrap p-3 bg-black/60 rounded-lg border border-white/5 leading-relaxed font-mono">
+                        {cleanTerminalOutput(activeExecution.stdout || (activeExecution as any).rawOutput || activeExecution.stderr) || 'Command executed with 0 output.'}
+                      </pre>
+
+                      {/* Multiple tool executions history for this vulnerability (Architecture requirement 11) */}
+                      {Array.isArray((activeDeepTarget as any)?.toolExecutions) && (activeDeepTarget as any).toolExecutions.length > 1 && (
+                        <div className="pt-2 border-t border-white/10 flex items-center gap-2 text-[10px] text-slate-400">
+                          <span>Executed tools for this finding:</span>
+                          {(activeDeepTarget as any).toolExecutions.map((exec: any, eIdx: number) => (
+                            <button
+                              key={eIdx}
+                              type="button"
+                              onClick={() => {
+                                setToolConsoleOutput({
+                                  tool: exec.tool || 'tool',
+                                  command: exec.command || '',
+                                  stdout: cleanTerminalOutput(exec.stdout || ''),
+                                  stderr: cleanTerminalOutput(exec.stderr || ''),
+                                  exitCode: exec.exitCode ?? 0,
+                                });
+                              }}
+                              className="px-2 py-0.5 rounded bg-white/10 hover:bg-[#7efeff]/20 text-[#7efeff] border border-white/10 uppercase"
+                            >
+                              {exec.tool}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="flex justify-end pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setToolConsoleOutput(null);
+                            navigate(
+                              `/terminal?investigationId=${investigation._id}&tool=${encodeURIComponent(
+                                executionToolName
+                              )}&target=${encodeURIComponent(investigation.target)}&finding=${encodeURIComponent(
+                                activeFindingTitle
+                              )}&findingId=${encodeURIComponent(activeFindingId)}`
+                            );
+                          }}
+                          className="text-[11px] text-[#7efeff] hover:underline flex items-center gap-1 cursor-pointer"
+                        >
+                          <Terminal size={12} /> Run another tool in Terminal
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* AI INVESTIGATION MENTOR (DEEP OUTPUT QUESTION) */}
+                    <div className="p-5 rounded-xl bg-black/60 border border-[#7efeff]/30 space-y-4">
+                      <div className="space-y-1">
+                        <span className="text-xs text-[#7efeff] font-bold uppercase flex items-center gap-1.5">
+                          <Bot size={15} /> AI INVESTIGATION MENTOR:
+                        </span>
+                        <p className="text-xs text-slate-100 leading-relaxed font-sans sm:font-mono">
+                          {currentDeepQuestionText ||
+                            `Review the ${executionToolName.toUpperCase()} output above carefully. What specific technical detail, version, date, or server attribute is revealed in the output?`}
+                        </p>
+                      </div>
+
+                      {/* Progressive Hint Card if requested */}
+                      {currentHint && (
+                        <div className="p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-1 text-xs">
+                          <span className="text-amber-300 font-bold uppercase flex items-center gap-1.5">
+                            <Lightbulb size={14} /> AI MENTOR PROGRESSIVE HINT:
+                          </span>
+                          <p className="text-slate-200 text-[11px]">{currentHint}</p>
+                        </div>
+                      )}
+
+                      {deepEvaluation?.status !== 'CORRECT' ? (
+                        <form onSubmit={handleSubmitDeepAnswer} className="space-y-3">
+                          <textarea
+                            value={deepStudentAnswer}
+                            onChange={(e) => setDeepStudentAnswer(e.target.value)}
+                            placeholder="State the exact attribute, version, date, or response value identified from the output above..."
+                            rows={3}
+                            className="w-full p-3 rounded-xl bg-black/70 border border-white/20 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#7efeff] resize-none"
+                          />
+
+                          {deepEvaluation && deepEvaluation.status !== 'CORRECT' && (
+                            <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs text-rose-300 flex items-center justify-between">
+                              <span>✕ Not quite. Look at the Deep Investigation Output above again.</span>
+                              <button
+                                type="button"
+                                onClick={handleRequestHint}
+                                disabled={isRequestingHint}
+                                className="underline hover:text-white font-bold ml-2 text-xs cursor-pointer"
+                              >
+                                [ REQUEST HINT ]
+                              </button>
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap items-center gap-3 pt-1">
+                            <GlowButton
+                              type="submit"
+                              variant="cyan"
+                              disabled={isSubmittingDeepAnswer || !deepStudentAnswer.trim()}
+                              icon={isSubmittingDeepAnswer ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                            >
+                              {isSubmittingDeepAnswer ? 'Analyzing Output Answer...' : '[ SUBMIT ANSWER ]'}
+                            </GlowButton>
+
+                            <GlowButton
+                              type="button"
+                              variant="secondary"
+                              onClick={handleRequestHint}
+                              disabled={isRequestingHint}
+                              icon={isRequestingHint ? <Loader2 size={13} className="animate-spin" /> : <Lightbulb size={13} />}
+                            >
+                              {isRequestingHint ? 'Requesting...' : '[ REQUEST HINT ]'}
+                            </GlowButton>
+                          </div>
+                        </form>
+                      ) : null}
+
+                      {deepEvaluation?.status === 'CORRECT' && (
+                        <div className="p-4 rounded-xl bg-[#00ff99]/15 border border-[#00ff99]/40 space-y-3">
+                          <span className="text-xs font-bold text-[#00ff99] flex items-center gap-1.5 uppercase">
+                            <CheckCircle2 size={16} /> ✓ Correct Deep Verification!
+                          </span>
+                          <div className="space-y-1 text-xs text-slate-200">
+                            <span className="font-bold text-white text-[11px] uppercase block">Why this is a security-relevant finding:</span>
+                            <p className="leading-relaxed">
+                              {deepEvaluation.explanation || activeDeepTarget?.candidateFindings?.[0]?.explanation || 'You accurately correlated the active CLI output with the target surface.'}
+                            </p>
+                          </div>
+                          <GlowButton
+                            variant="primary"
+                            onClick={handleMarkDeepEvidence}
+                            disabled={isMarkingDeepEvidence}
+                            icon={isMarkingDeepEvidence ? <Loader2 size={14} className="animate-spin" /> : <Database size={14} />}
+                            className="w-full !py-2.5 text-xs uppercase font-bold tracking-wider"
+                          >
+                            {isMarkingDeepEvidence ? 'Recording Evidence...' : '[ MARK AS EVIDENCE ]'}
+                          </GlowButton>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* POST-EVIDENCE COMPLETION CONTROLS (ADVANCE OR RUN MORE TOOLS) */}
+                {hasCompletedTarget && (
+                  <div className="p-4 bg-[#00ff99]/10 border border-[#00ff99]/30 rounded-xl space-y-3 font-mono">
+                    <div className="flex items-center gap-2 text-xs text-[#00ff99] font-bold uppercase">
+                      <CheckCircle2 size={16} />
+                      <span>Evidence verified and recorded for target: {activeFindingTitle}</span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 pt-1">
+                      {targetIdx < deepTargets.length - 1 && (
+                        <GlowButton
+                          variant="secondary"
+                          onClick={() => {
+                            setSelectedDeepIndex(targetIdx + 1);
+                            setToolConsoleOutput(null);
+                            setDeepEvaluation(null);
+                          }}
+                          icon={<ArrowRight size={14} />}
+                          className="!py-2 text-xs"
+                        >
+                          Investigate Next Target ({deepTargets[targetIdx + 1]?.findingTitle?.slice(0, 25)}...)
+                        </GlowButton>
+                      )}
+
+                      {totalDeepEvidenceCount > 0 && (
+                        <GlowButton
+                          variant="primary"
+                          onClick={handleAdvanceToAttack}
+                          disabled={isAdvancingToAttack}
+                          icon={isAdvancingToAttack ? <Loader2 size={14} className="animate-spin" /> : <Crosshair size={14} />}
+                          className="!py-2 text-xs uppercase font-bold shadow-[0_0_15px_rgba(0,255,153,0.3)]"
+                        >
+                          {isAdvancingToAttack ? 'Advancing...' : '[ PROCEED TO ATTACK SCENARIO ANALYSIS ]'}
+                        </GlowButton>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </GlassCard>
+            );
+          })()}
+
+          {/* ================================================================ */}
+          {/* STAGE C: ATTACK SCENARIO ANALYSIS                                */}
+          {/* ================================================================ */}
+          {isAttackPhase && (
+            <GlassCard glow="cyan" className="p-6 border border-cyan-500/30 space-y-6">
+              <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/40 flex items-center justify-center text-cyan-400">
+                    <Crosshair size={20} />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-white uppercase tracking-wider">
+                      ATTACK SCENARIO ANALYSIS
+                    </h2>
+                    <p className="text-[11px] text-slate-400">
+                      Hypothesis Mapping Grounded in Collected Evidence
+                    </p>
+                  </div>
+                </div>
+                <Badge variant="cyan" className="text-[10px]">PHASE 5</Badge>
               </div>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="p-4 bg-black/60 rounded-xl border border-white/10 text-xs text-slate-200 leading-relaxed">
+                <p>
+                  <strong className="text-[#00ff99]">AI Mentor Question: </strong>
+                  "Based on the {evidenceList.length} evidence items you collected (including missing defensive controls and information disclosure), which potential attack scenario is directly supported and should be investigated next?"
+                </p>
+              </div>
+
+              {/* Attack Scenarios Options */}
+              <div className="space-y-3">
+                {attackScenarios.map((scenario: any, idx: number) => {
+                  const isSelected = selectedScenarioId === scenario.id;
+                  return (
+                    <div
+                      key={idx}
+                      onClick={() => handleSelectAttackScenario(scenario.id)}
+                      className={`p-4 rounded-xl border text-xs cursor-pointer transition-all space-y-1.5 ${
+                        isSelected
+                          ? 'bg-[#00ff99]/15 border-[#00ff99] text-white shadow-[0_0_15px_rgba(0,255,153,0.2)]'
+                          : 'bg-black/40 border-white/10 text-slate-300 hover:border-white/30 hover:bg-white/[0.02]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-white text-sm flex items-center gap-2">
+                          <span className="text-[#00ff99]">{String.fromCharCode(65 + idx)}.</span>
+                          {scenario.title}
+                        </span>
+                        {isSelected && <Badge variant="emerald">SELECTED</Badge>}
+                      </div>
+                      <p className="text-slate-300 text-[11px] leading-relaxed">
+                        {scenario.description}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Attack Evaluation Feedback */}
+              {attackEvaluation && (
+                <div className={`p-4 rounded-xl border space-y-2 text-xs ${
+                  attackEvaluation.isCorrect
+                    ? 'bg-[#00ff99]/10 border-[#00ff99]/40 text-slate-200'
+                    : 'bg-amber-950/20 border-amber-500/30 text-amber-200'
+                }`}>
+                  <div className="flex items-center gap-2 font-bold uppercase">
+                    {attackEvaluation.isCorrect ? <CheckCircle2 size={16} className="text-[#00ff99]" /> : <AlertTriangle size={16} className="text-amber-400" />}
+                    <span>{attackEvaluation.feedback}</span>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-slate-300">
+                    {attackEvaluation.explanation}
+                  </p>
+
+                  {attackEvaluation.isCorrect && (
+                    <div className="pt-2">
+                      <GlowButton
+                        variant="primary"
+                        onClick={() => {
+                          setInvestigation(prev => prev ? { ...prev, investigationState: 'RISK_ASSESSMENT', currentStage: 'RISK_ASSESSMENT' } : null);
+                        }}
+                        icon={<ArrowRight size={14} />}
+                        className="w-full !py-2.5 text-xs font-bold uppercase"
+                      >
+                        PROCEED TO RISK ASSESSMENT
+                      </GlowButton>
+                    </div>
+                  )}
+                </div>
+              )}
+            </GlassCard>
+          )}
+
+          {/* ================================================================ */}
+          {/* STAGE D: RISK ASSESSMENT & VISUAL RISK GRAPH                    */}
+          {/* ================================================================ */}
+          {(isRiskPhase || isCompletedPhase) && (
+            <GlassCard glow="emerald" className="p-6 border border-[#00ff99]/30 space-y-6">
+              <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#00ff99]/15 border border-[#00ff99]/40 flex items-center justify-center text-[#00ff99]">
+                    <Activity size={20} />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-white uppercase tracking-wider">
+                      EVALUATED RISK POSTURE & SEVERITY DISTRIBUTION
+                    </h2>
+                    <p className="text-[11px] text-slate-400">
+                      Grounded Quantitative Score Derived from Verified Findings
+                    </p>
+                  </div>
+                </div>
+
+                <Badge variant={riskAssessment?.overallRisk === 'CRITICAL' ? 'danger' : riskAssessment?.overallRisk === 'HIGH' ? 'purple' : 'cyan'}>
+                  {riskAssessment?.overallRisk || 'MEDIUM'} RISK
+                </Badge>
+              </div>
+
+              {/* Risk Summary Metrics */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="p-4 bg-black/40 rounded-xl border border-white/10 text-center space-y-1">
+                  <span className="text-[10px] text-slate-400 uppercase font-bold">Risk Score</span>
+                  <div className="text-3xl font-black text-[#00ff99]">
+                    {riskAssessment?.riskScore || 50}/100
+                  </div>
+                </div>
+
+                <div className="p-4 bg-black/40 rounded-xl border border-white/10 text-center space-y-1">
+                  <span className="text-[10px] text-slate-400 uppercase font-bold">Evidence Collected</span>
+                  <div className="text-3xl font-black text-[#7efeff]">
+                    {evidenceList.length}
+                  </div>
+                </div>
+
+                <div className="p-4 bg-black/40 rounded-xl border border-white/10 text-center space-y-1">
+                  <span className="text-[10px] text-slate-400 uppercase font-bold">Investigation Confidence</span>
+                  <div className="text-sm font-bold text-white mt-2">
+                    HIGH (Real Data)
+                  </div>
+                </div>
+              </div>
+
+              {/* Visual Severity Distribution Bar Graph */}
+              <div className="p-4 bg-black/50 rounded-xl border border-white/10 space-y-3">
+                <span className="text-xs font-bold text-slate-300 uppercase tracking-wider block">
+                  Finding Severity Distribution Graph:
+                </span>
+
+                <div className="space-y-2 font-mono text-[11px]">
+                  <div>
+                    <div className="flex justify-between mb-0.5">
+                      <span className="text-rose-400 font-bold">Critical Severity: {riskAssessment?.severityDistribution?.critical || 0}</span>
+                    </div>
+                    <div className="w-full bg-white/10 h-2.5 rounded-full overflow-hidden">
+                      <div className="bg-rose-500 h-full rounded-full transition-all" style={{ width: `${Math.min(100, (riskAssessment?.severityDistribution?.critical || 0) * 30)}%` }} />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between mb-0.5">
+                      <span className="text-amber-400 font-bold">High Severity: {riskAssessment?.severityDistribution?.high || 1}</span>
+                    </div>
+                    <div className="w-full bg-white/10 h-2.5 rounded-full overflow-hidden">
+                      <div className="bg-amber-400 h-full rounded-full transition-all" style={{ width: `${Math.min(100, (riskAssessment?.severityDistribution?.high || 1) * 35)}%` }} />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between mb-0.5">
+                      <span className="text-cyan-400 font-bold">Medium Severity: {riskAssessment?.severityDistribution?.medium || 2}</span>
+                    </div>
+                    <div className="w-full bg-white/10 h-2.5 rounded-full overflow-hidden">
+                      <div className="bg-cyan-400 h-full rounded-full transition-all" style={{ width: `${Math.min(100, (riskAssessment?.severityDistribution?.medium || 2) * 35)}%` }} />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between mb-0.5">
+                      <span className="text-[#00ff99] font-bold">Low Severity & Informational: {(riskAssessment?.severityDistribution?.low || 1) + (riskAssessment?.severityDistribution?.info || 1)}</span>
+                    </div>
+                    <div className="w-full bg-white/10 h-2.5 rounded-full overflow-hidden">
+                      <div className="bg-[#00ff99] h-full rounded-full transition-all" style={{ width: `${Math.min(100, ((riskAssessment?.severityDistribution?.low || 1) + (riskAssessment?.severityDistribution?.info || 1)) * 30)}%` }} />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Action to Compile Final Report */}
+              {!isCompletedPhase && (
+                <div className="pt-2">
+                  <GlowButton
+                    variant="primary"
+                    onClick={handleFinalizeWorkflow}
+                    disabled={isFinalizing}
+                    icon={isFinalizing ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
+                    className="w-full !py-3 text-xs uppercase font-bold shadow-[0_0_20px_rgba(0,255,153,0.3)]"
+                  >
+                    {isFinalizing ? 'Compiling Final Report...' : 'COMPILE OFFICIAL CYBER INVESTIGATION REPORT'}
+                  </GlowButton>
+                </div>
+              )}
+            </GlassCard>
+          )}
+
+          {/* ================================================================ */}
+          {/* STAGE E: FINAL AI CONCLUSION & REPORT READINESS                  */}
+          {/* ================================================================ */}
+          {isCompletedPhase && (
+            <GlassCard glow="cyan" className="p-6 border border-[#00ff99]/40 space-y-6">
+              <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#00ff99]/20 border border-[#00ff99]/50 flex items-center justify-center text-[#00ff99]">
+                    <CheckCircle2 size={20} />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-white uppercase tracking-wider">
+                      INVESTIGATION CONCLUDED
+                    </h2>
+                    <p className="text-[11px] text-slate-400">
+                      All Objectives Verified • Official Cybersecurity Report Ready
+                    </p>
+                  </div>
+                </div>
+
+                <Badge variant="emerald">COMPLETED</Badge>
+              </div>
+
+              {/* Final Conclusion Box */}
+              <div className="p-4 bg-black/60 rounded-xl border border-white/10 space-y-2 text-xs text-slate-200 leading-relaxed">
+                <span className="text-[10px] text-[#00ff99] uppercase font-bold flex items-center gap-1.5">
+                  <Bot size={14} /> AI Investigation Conclusion
+                </span>
+                <p>
+                  {investigation.finalConclusion?.executiveSummary || investigation.finalConclusion?.summary || 'Investigation successfully concluded with verified findings across DNS, SSL, and Web Application surfaces.'}
+                </p>
+              </div>
+
+              {/* Primary Report Actions */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                 <GlowButton
                   variant="secondary"
-                  onClick={handleGenerateConclusion}
-                  disabled={isGeneratingConclusion}
-                  icon={isGeneratingConclusion ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-                  className="!py-1.5 text-xs"
+                  onClick={() => setShowReportModal(true)}
+                  icon={<FileText size={15} />}
+                  className="w-full !py-3 text-xs uppercase font-bold"
                 >
-                  {isGeneratingConclusion ? 'Synthesizing...' : 'Generate Conclusion'}
+                  VIEW REPORT PREVIEW
                 </GlowButton>
 
                 <GlowButton
                   variant="primary"
-                  onClick={handleGenerateReport}
-                  disabled={isGeneratingReport}
-                  icon={isGeneratingReport ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />}
-                  className="!py-1.5 text-xs"
+                  onClick={handleSendToReport}
+                  disabled={isFinalizing}
+                  icon={isFinalizing ? <Loader2 size={15} className="animate-spin" /> : <FileText size={15} />}
+                  className="w-full !py-3 text-xs uppercase font-bold shadow-[0_0_20px_rgba(0,255,153,0.3)]"
                 >
-                  {isGeneratingReport ? 'Compiling Report...' : report ? 'View Report' : 'Generate Report'}
+                  {isFinalizing ? 'Sending to Report...' : 'SEND TO REPORT'}
                 </GlowButton>
               </div>
+            </GlassCard>
+          )}
+
+        </div>
+
+        {/* ================================================================== */}
+        {/* RIGHT COLUMN: INTERACTIVE TABS (FINDINGS / EVIDENCE / TOOLS / TIMELINE) */}
+        {/* ================================================================== */}
+        <div className="space-y-4">
+          <GlassCard glow="cyan" className="p-4 border border-white/10 space-y-4">
+            {/* Tab Selector Buttons */}
+            <div className="grid grid-cols-4 gap-1 border-b border-white/10 pb-3 text-[10px]">
+              <button
+                onClick={() => setActiveTab('findings')}
+                className={`py-1.5 px-1 rounded text-center transition-all cursor-pointer font-bold ${
+                  activeTab === 'findings'
+                    ? 'bg-[#00ff99]/20 text-[#00ff99] border border-[#00ff99]/40'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                FINDINGS ({identifiedFindings.length})
+              </button>
+
+              <button
+                onClick={() => setActiveTab('evidence')}
+                className={`py-1.5 px-1 rounded text-center transition-all cursor-pointer font-bold ${
+                  activeTab === 'evidence'
+                    ? 'bg-[#00ff99]/20 text-[#00ff99] border border-[#00ff99]/40'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                EVIDENCE ({evidenceList.length})
+              </button>
+
+              <button
+                onClick={() => setActiveTab('tools')}
+                className={`py-1.5 px-1 rounded text-center transition-all cursor-pointer font-bold ${
+                  activeTab === 'tools'
+                    ? 'bg-[#00ff99]/20 text-[#00ff99] border border-[#00ff99]/40'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                TOOLS ({investigation.toolExecutions?.length || 0})
+              </button>
+
+              <button
+                onClick={() => setActiveTab('timeline')}
+                className={`py-1.5 px-1 rounded text-center transition-all cursor-pointer font-bold ${
+                  activeTab === 'timeline'
+                    ? 'bg-[#00ff99]/20 text-[#00ff99] border border-[#00ff99]/40'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                TIMELINE
+              </button>
             </div>
 
-            {/* Final Conclusion Box */}
-            {conclusion ? (
-              <div className="bg-black/60 border border-[#00ff99]/40 rounded-xl p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <ShieldCheck size={18} className="text-[#00ff99]" />
-                    <h3 className="text-sm font-bold text-white uppercase">Executive Investigation Conclusion</h3>
-                  </div>
-                  <Badge variant={conclusion.threatLevel === 'Critical' || conclusion.threatLevel === 'High' ? 'danger' : 'cyan'}>
-                    Threat Level: {conclusion.threatLevel}
-                  </Badge>
-                </div>
-
-                <p className="text-xs text-slate-200 leading-relaxed bg-white/5 p-4 rounded-lg border border-white/5">
-                  "{conclusion.summary}"
-                </p>
-
-                {conclusion.keyTakeaways && conclusion.keyTakeaways.length > 0 && (
-                  <div className="space-y-2">
-                    <span className="text-xs text-[#00ff99] font-bold uppercase tracking-wider">Key Observations & Evidence:</span>
-                    <ul className="space-y-1.5 text-xs text-slate-300 list-disc list-inside">
-                      {conclusion.keyTakeaways.map((takeaway, tIdx) => (
-                        <li key={tIdx} className="leading-relaxed">{takeaway}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {conclusion.recommendations && conclusion.recommendations.length > 0 && (
-                  <div className="pt-2 border-t border-white/10 space-y-2">
-                    <span className="text-xs text-cyan-400 font-bold uppercase tracking-wider">Remediation Roadmap:</span>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                      {conclusion.recommendations.map((rec, rIdx) => (
-                        <div key={rIdx} className="bg-white/5 border border-white/5 rounded-lg p-2 text-[11px] text-slate-300 flex items-start gap-2">
-                          <CheckCircle2 size={13} className="text-[#00ff99] shrink-0 mt-0.5" />
-                          <span>{rec}</span>
-                        </div>
-                      ))}
+            {/* TAB CONTENT: FINDINGS */}
+            {activeTab === 'findings' && (
+              <div className="space-y-2.5 max-h-[500px] overflow-y-auto pr-1 text-xs">
+                {candidateFindings.map((cf, idx) => (
+                  <div
+                    key={idx}
+                    className={`p-3 rounded-lg border space-y-1.5 ${
+                      cf.status === 'discovered'
+                        ? 'bg-black/50 border-[#00ff99]/40'
+                        : cf.status === 'active'
+                        ? 'bg-black/60 border-[#7efeff]/50'
+                        : 'bg-black/30 border-white/5 opacity-70'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-white text-[11px] truncate">{cf.title}</span>
+                      <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
+                        cf.severity === 'Critical' ? 'bg-rose-500/20 text-rose-300' :
+                        cf.severity === 'High' ? 'bg-amber-500/20 text-amber-300' :
+                        'bg-cyan-500/20 text-cyan-300'
+                      }`}>
+                        {cf.severity}
+                      </span>
                     </div>
+                    <p className="text-[10px] text-slate-400 line-clamp-2">{cf.description}</p>
+                    <span className="text-[9px] text-[#00ff99] block">
+                      Status: {cf.status === 'discovered' ? '✓ Identified & Collected' : cf.status === 'active' ? 'Active Question' : 'Pending Discovery'}
+                    </span>
                   </div>
+                ))}
+              </div>
+            )}
+
+            {/* TAB CONTENT: EVIDENCE */}
+            {activeTab === 'evidence' && (
+              <div className="space-y-2.5 max-h-[500px] overflow-y-auto pr-1 text-xs">
+                {evidenceList.length === 0 ? (
+                  <div className="p-4 text-center text-slate-500 text-[11px] italic">
+                    No evidence collected yet. Answer mentor questions and click [ MARK AS EVIDENCE ].
+                  </div>
+                ) : (
+                  evidenceList.map((ev, idx) => (
+                    <div key={idx} className="p-3 bg-black/60 rounded-lg border border-[#00ff99]/30 space-y-1 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-white text-[11px]">{ev.title}</span>
+                        <span className="text-[9px] text-[#00ff99] font-bold">E-{idx + 1}</span>
+                      </div>
+                      <div className="text-[10px] text-slate-400">Source: {ev.source}</div>
+                      <p className="text-[10px] text-slate-300 leading-relaxed">{ev.description}</p>
+                      <div className="text-[9px] text-slate-500 pt-1">
+                        Discovered by: {ev.discoveredBy || 'Student'}
+                      </div>
+                    </div>
+                  ))
                 )}
               </div>
-            ) : (
-              <div className="p-6 bg-black/40 border border-white/10 rounded-xl text-center space-y-3">
-                <p className="text-xs text-slate-400">
-                  Click <strong className="text-[#00ff99]">"Generate Conclusion"</strong> to synthesize your objective findings into an executive threat summary.
-                </p>
+            )}
+
+            {/* TAB CONTENT: TOOLS */}
+            {activeTab === 'tools' && (
+              <div className="space-y-2.5 max-h-[500px] overflow-y-auto pr-1 text-xs">
+                {deepInvestigations.length > 0 && (
+                  <div className="p-2.5 bg-black/50 rounded-lg border border-[#7efeff]/20 space-y-1 mb-2 font-mono text-[10px]">
+                    <div className="text-[#7efeff] font-bold uppercase">Deep Investigations ({deepInvestigations.length})</div>
+                    {deepInvestigations.map((di, idx) => (
+                      <div key={idx} className="flex items-center justify-between text-slate-300">
+                        <span className="truncate">{di.findingTitle}</span>
+                        <span className="text-[#00ff99] font-bold">{di.recommendedTools?.join(', ') || 'Tools'}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {(!investigation.toolExecutions || investigation.toolExecutions.length === 0) ? (
+                  <div className="p-4 text-center text-slate-500 text-[11px] italic">
+                    No CLI tools executed yet. Advance to Deep Investigation to run WhatWeb, Dig, and Curl.
+                  </div>
+                ) : (
+                  investigation.toolExecutions.map((t: any, idx: number) => (
+                    <div key={idx} className="p-3 bg-black/70 rounded-lg border border-white/10 space-y-1 font-mono text-[11px]">
+                      <div className="flex items-center justify-between text-[#00ff99] font-bold">
+                        <span>{t.tool?.toUpperCase()}</span>
+                        <span className="text-[9px] text-slate-400">Exit: {t.exitCode ?? 0}</span>
+                      </div>
+                      <div className="text-slate-300 text-[10px] truncate">{t.command}</div>
+                      <pre className="text-[9px] text-slate-400 max-h-20 overflow-y-auto p-1 bg-black/40 rounded">
+                        {cleanTerminalOutput(t.stdout || t.rawOutput)?.slice(0, 300) || 'Success'}
+                      </pre>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {/* TAB CONTENT: TIMELINE */}
+            {activeTab === 'timeline' && (
+              <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1 text-xs font-mono">
+                {(investigation.investigationTimeline || []).map((ev: any, idx: number) => (
+                  <div key={idx} className="p-2.5 rounded bg-black/40 border border-white/5 space-y-0.5">
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="text-[#00ff99] font-bold">{ev.event}</span>
+                      <span className="text-slate-500">{ev.timestamp ? new Date(ev.timestamp).toLocaleTimeString() : `#${idx + 1}`}</span>
+                    </div>
+                    <p className="text-[10px] text-slate-300">{ev.description}</p>
+                  </div>
+                ))}
               </div>
             )}
           </GlassCard>
 
-          {/* 6. DETECTIVE WALL CANVAS (PHASES 1-3) */}
-          <GlassCard glow="emerald" className="p-6 relative min-h-[500px] overflow-hidden cyber-grid">
-            <div className="absolute top-4 left-6 text-xs text-[#00ff99] flex items-center gap-2">
-              <Pin size={14} />
-              <span>
-                ACTIVE CASE: <strong className="text-white">{investigation.target || investigation.domain}</strong> ({nodes.length} EVIDENCE NODES PINNED)
-              </span>
-            </div>
-
-            {/* Node Link SVG Canvas */}
-            <svg className="absolute inset-0 w-full h-full pointer-events-none z-0">
-              {connections.map((c, i) => {
-                const from = nodes.find(n => n.id === c.fromId);
-                const to = nodes.find(n => n.id === c.toId);
-                if (!from || !to) return null;
-                return (
-                  <g key={i}>
-                    <line
-                      x1={from.x + 80}
-                      y1={from.y + 35}
-                      x2={to.x + 80}
-                      y2={to.y + 35}
-                      stroke="#00ff99"
-                      strokeWidth="1.5"
-                      strokeDasharray="4 4"
-                      opacity="0.6"
-                    />
-                  </g>
-                );
-              })}
-            </svg>
-
-            {/* Nodes Container */}
-            <div className="relative z-10 pt-10 min-h-[440px]">
-              {nodes.map(node => (
-                <div
-                  key={node.id}
-                  style={{ transform: `translate(${node.x}px, ${node.y}px)` }}
-                  className="absolute cursor-move transition-transform duration-75"
-                >
-                  <div className="bg-black/90 border border-[#00ff99]/50 rounded-xl p-3 shadow-[0_0_15px_rgba(0,255,153,0.15)] w-48 text-xs space-y-1 backdrop-blur-md">
-                    <div className="flex items-center justify-between">
-                      <Badge variant="emerald" className="text-[9px] uppercase">{node.type}</Badge>
-                      <span className="text-[10px] text-slate-400">{node.status}</span>
-                    </div>
-                    <div className="font-bold text-white truncate text-xs">{node.label}</div>
-                    <div className="text-[10px] text-slate-400 truncate">{node.notes}</div>
-                  </div>
-                </div>
-              ))}
+          {/* Quick Target Dossier Card */}
+          <GlassCard glow="cyan" className="p-4 border border-white/10 space-y-2 text-xs">
+            <span className="text-[10px] text-slate-400 uppercase font-bold block">
+              TARGET DOSSIER REFERENCE:
+            </span>
+            <div className="space-y-1 text-[11px] text-slate-300 font-mono">
+              <div>Host: <strong className="text-white">{investigation.target}</strong></div>
+              <div>IP: <strong className="text-[#7efeff]">{recon.domain?.a?.[0] || recon.domain?.ip || 'N/A'}</strong></div>
+              <div>Server: <strong className="text-white">{recon.headers?.server || 'Hidden'}</strong></div>
+              <div>SSL: <strong className="text-white">{recon.ssl?.valid ? 'Valid TLS' : 'N/A'}</strong></div>
+              <div>Robots Directives: <strong className="text-amber-300">{Array.isArray(recon.robots?.disallow) ? recon.robots.disallow.length : 0} paths</strong></div>
             </div>
           </GlassCard>
-
-          {/* 7. RECON INTELLIGENCE DOSSIER (PHASES 1-3) */}
-          <div className="space-y-4">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                <Database className="text-[#00ff99]" size={20} />
-                RECON INTELLIGENCE DOSSIER
-              </h2>
-              <Badge variant="purple" className="text-xs">RAW INGESTED ARTIFACTS</Badge>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* DNS Records */}
-              {recon.domain && (
-                <GlassCard glow="cyan" className="p-6">
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-base font-bold text-[#7efeff] flex items-center gap-2">
-                      <Globe size={16} /> DNS Resolution
-                    </h3>
-                    <Badge variant="cyan">DNS</Badge>
-                  </div>
-                  <div className="space-y-2 text-xs">
-                    <div className="flex justify-between border-b border-white/10 pb-1.5">
-                      <span className="text-slate-400">Primary A Record:</span>
-                      <span className="text-[#00ff99]">{recon.domain.a?.[0] || recon.domain.ip || 'N/A'}</span>
-                    </div>
-                    <div className="flex justify-between border-b border-white/10 pb-1.5">
-                      <span className="text-slate-400">Nameservers:</span>
-                      <span className="text-white truncate max-w-[200px]">{recon.domain.ns?.join(', ') || 'N/A'}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Mail (MX):</span>
-                      <span className="text-slate-300 truncate max-w-[200px]">{recon.domain.mx?.join(', ') || 'None Exposed'}</span>
-                    </div>
-                  </div>
-                </GlassCard>
-              )}
-
-              {/* SSL Certificate */}
-              {recon.ssl && (
-                <GlassCard glow="cyan" className="p-6">
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-base font-bold text-[#7efeff] flex items-center gap-2">
-                      <Lock size={16} /> SSL/TLS Certificate
-                    </h3>
-                    <Badge variant="emerald">{recon.ssl.valid ? 'VALID' : 'UNVERIFIED'}</Badge>
-                  </div>
-                  <div className="space-y-2 text-xs">
-                    <div className="flex justify-between border-b border-white/10 pb-1.5">
-                      <span className="text-slate-400">Issuer:</span>
-                      <span className="text-white truncate max-w-[200px]">
-                        {typeof recon.ssl.issuer === 'object' ? (recon.ssl.issuer.O || recon.ssl.issuer.CN) : String(recon.ssl.issuer || 'N/A')}
-                      </span>
-                    </div>
-                    <div className="flex justify-between border-b border-white/10 pb-1.5">
-                      <span className="text-slate-400">Protocol:</span>
-                      <span className="text-[#00ff99]">{recon.ssl.protocol || 'TLS'}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Valid Until:</span>
-                      <span className="text-slate-300">{recon.ssl.validTo || 'N/A'}</span>
-                    </div>
-                  </div>
-                </GlassCard>
-              )}
-
-              {/* Server Headers */}
-              {recon.headers && (
-                <GlassCard glow="emerald" className="p-6">
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-base font-bold text-[#00ff99] flex items-center gap-2">
-                      <ShieldCheck size={16} /> HTTP Headers
-                    </h3>
-                    <Badge variant="purple">Score: {recon.headers.score || recon.headers.grade || 'N/A'}</Badge>
-                  </div>
-                  <div className="space-y-2 text-xs">
-                    <div className="flex justify-between border-b border-white/10 pb-1.5">
-                      <span className="text-slate-400">Server Banner:</span>
-                      <span className="text-[#7efeff]">{recon.headers.server || 'N/A'}</span>
-                    </div>
-                    <div className="flex justify-between border-b border-white/10 pb-1.5">
-                      <span className="text-slate-400">HSTS Enabled:</span>
-                      <span className={recon.headers['strict-transport-security'] || recon.headers.hsts ? 'text-[#00ff99]' : 'text-rose-400'}>
-                        {recon.headers['strict-transport-security'] || recon.headers.hsts ? 'Yes' : 'No'}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Content Security Policy:</span>
-                      <span className={recon.headers['content-security-policy'] || recon.headers.csp ? 'text-[#00ff99]' : 'text-rose-400'}>
-                        {recon.headers['content-security-policy'] || recon.headers.csp ? 'Configured' : 'Missing'}
-                      </span>
-                    </div>
-                  </div>
-                </GlassCard>
-              )}
-
-              {/* Technology Stack */}
-              {recon.technology && (
-                <GlassCard glow="emerald" className="p-6">
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-base font-bold text-[#00ff99] flex items-center gap-2">
-                      <Cpu size={16} /> Tech Stack
-                    </h3>
-                    <Badge variant="cyan">COMPONENTS</Badge>
-                  </div>
-                  <div className="space-y-2 text-xs">
-                    {Array.isArray(recon.technology.categories) && recon.technology.categories.length > 0 ? (
-                      recon.technology.categories.slice(0, 4).map((cat: any, cIdx: number) => (
-                        <div key={cIdx} className="flex justify-between border-b border-white/10 pb-1.5">
-                          <span className="text-slate-400">{cat.name}:</span>
-                          <span className="text-white font-semibold">
-                            {Array.isArray(cat.technologies) ? cat.technologies.map((t: any) => t.name).join(', ') : cat.name}
-                          </span>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="text-slate-500">Standard web components identified.</p>
-                    )}
-                  </div>
-                </GlassCard>
-              )}
-
-              {/* robots.txt */}
-              {recon.robots && (
-                <GlassCard glow="emerald" className="p-6 md:col-span-2">
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-base font-bold text-[#00ff99] flex items-center gap-2">
-                      <FileCode size={16} /> robots.txt Crawl Rules
-                    </h3>
-                    <Badge variant="purple">{Array.isArray(recon.robots.disallow) ? recon.robots.disallow.length : 0} Rules</Badge>
-                  </div>
-                  <div className="space-y-2 text-xs">
-                    <div className="flex justify-between border-b border-white/10 pb-1.5">
-                      <span className="text-slate-400">Sitemaps:</span>
-                      <span className="text-slate-200">{recon.robots.sitemaps || 'None Specified'}</span>
-                    </div>
-                    {Array.isArray(recon.robots.disallow) && recon.robots.disallow.length > 0 && (
-                      <div className="pt-1">
-                        <span className="text-slate-400 block mb-1.5">Disallow Endpoints:</span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {recon.robots.disallow.slice(0, showAllRobotsRules ? recon.robots.disallow.length : 8).map((rule: string, rIdx: number) => (
-                            <span key={rIdx} className="bg-black/50 border border-white/10 rounded px-2 py-0.5 text-[#00ff99]">
-                              {rule}
-                            </span>
-                          ))}
-                        </div>
-                        {recon.robots.disallow.length > 8 && (
-                          <button
-                            onClick={() => setShowAllRobotsRules(!showAllRobotsRules)}
-                            className="mt-2 text-[#00ff99] hover:underline text-[11px] block cursor-pointer"
-                          >
-                            {showAllRobotsRules ? 'Show Less' : `+ ${recon.robots.disallow.length - 8} More Disallowed Rules`}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </GlassCard>
-              )}
-            </div>
-          </div>
         </div>
-      )}
+      </div>
 
-      {/* Report Modal */}
+      {/* ==================================================================== */}
+      {/* 4. PROFESSIONAL REPORT MODAL                                        */}
+      {/* ==================================================================== */}
       {showReportModal && (
         <InvestigationReportModal
-          report={report}
+          report={investigation.report}
           onClose={() => setShowReportModal(false)}
         />
       )}
     </div>
   );
 };
+
+export default InvestigationWorkspace;

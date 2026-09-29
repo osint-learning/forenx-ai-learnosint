@@ -222,6 +222,219 @@ const reportSchema = new mongoose.Schema({
     },
 });
 
+const evidenceSchema = new mongoose.Schema({
+    id: {
+        type: String,
+        required: true,
+        trim: true,
+    },
+    findingId: {
+        type: String,
+        trim: true,
+    },
+    title: {
+        type: String,
+        required: true,
+        trim: true,
+    },
+    category: {
+        type: String,
+        default: "General",
+        trim: true,
+    },
+    severity: {
+        type: String,
+        enum: ["Critical", "High", "Medium", "Low", "Info"],
+        default: "Medium",
+    },
+    description: {
+        type: String,
+        required: true,
+    },
+    source: {
+        type: String,
+        default: "Reconnaissance Analysis",
+    },
+    evidenceData: {
+        type: [String],
+        default: [],
+    },
+    discoveredBy: {
+        type: String,
+        default: "Student",
+    },
+    aiExplanation: {
+        type: String,
+        default: "",
+    },
+    status: {
+        type: String,
+        default: "Collected",
+    },
+    collectedAt: {
+        type: Date,
+        default: Date.now,
+    },
+});
+
+const candidateFindingSchema = new mongoose.Schema({
+    id: {
+        type: String,
+        required: true,
+    },
+    title: {
+        type: String,
+        required: true,
+    },
+    category: {
+        type: String,
+        default: "General",
+    },
+    severity: {
+        type: String,
+        enum: ["Critical", "High", "Medium", "Low", "Info"],
+        default: "Medium",
+    },
+    description: {
+        type: String,
+        required: true,
+    },
+    whyItMatters: {
+        type: String,
+        default: "",
+    },
+    source: {
+        type: String,
+        default: "Recon Engine",
+    },
+    evidenceData: {
+        type: [String],
+        default: [],
+    },
+    question: {
+        type: String,
+        required: true,
+    },
+    targetConcept: {
+        type: String,
+        default: "",
+    },
+    hints: {
+        type: [String],
+        default: [],
+    },
+    explanation: {
+        type: String,
+        default: "",
+    },
+    limitations: {
+        type: String,
+        default: "",
+    },
+    status: {
+        type: String,
+        enum: ["pending", "active", "discovered", "skipped"],
+        default: "pending",
+    },
+});
+
+const deepInvestigationSchema = new mongoose.Schema({
+    findingId: {
+        type: String,
+    },
+    findingTitle: {
+        type: String,
+        required: true,
+    },
+    findingCategory: {
+        type: String,
+        default: "General",
+    },
+    reason: {
+        type: String,
+        default: "",
+    },
+    recommendedTools: {
+        type: [mongoose.Schema.Types.Mixed],
+        default: [],
+    },
+    selectedTool: {
+        type: String,
+        default: "",
+    },
+    toolExecution: {
+        type: mongoose.Schema.Types.Mixed,
+        default: null,
+    },
+    toolExecutions: {
+        type: [mongoose.Schema.Types.Mixed],
+        default: [],
+    },
+    candidateFindings: {
+        type: [candidateFindingSchema],
+        default: [],
+    },
+    currentFindingIndex: {
+        type: Number,
+        default: 0,
+    },
+    status: {
+        type: String,
+        enum: ["pending", "in_progress", "completed"],
+        default: "pending",
+    },
+});
+
+const attackScenarioSchema = new mongoose.Schema({
+    id: {
+        type: String,
+        required: true,
+    },
+    title: {
+        type: String,
+        required: true,
+    },
+    description: {
+        type: String,
+        required: true,
+    },
+    relevantFindings: {
+        type: [String],
+        default: [],
+    },
+    evidenceReferences: {
+        type: [String],
+        default: [],
+    },
+    isCorrect: {
+        type: Boolean,
+        default: false,
+    },
+    explanation: {
+        type: String,
+        default: "",
+    },
+});
+
+const timelineSchema = new mongoose.Schema({
+    stage: {
+        type: String,
+        required: true,
+    },
+    event: {
+        type: String,
+        required: true,
+    },
+    description: {
+        type: String,
+        default: "",
+    },
+    timestamp: {
+        type: Date,
+        default: Date.now,
+    },
+});
+
 const investigationSchema = new mongoose.Schema(
     {
         user: {
@@ -249,7 +462,113 @@ const investigationSchema = new mongoose.Schema(
         },
         progress: {
             type: Number,
-            default: 20,
+            default: 10,
+        },
+        investigationState: {
+            type: String,
+            enum: [
+                "RECON_ANALYSIS",
+                "FINDING_DISCOVERY",
+                "ANSWER_VALIDATION",
+                "HINT_REQUIRED",
+                "EVIDENCE_COLLECTION",
+                "NEXT_FINDING",
+                "DEEP_INVESTIGATION",
+                "TOOL_SELECTION",
+                "TOOL_EXECUTION",
+                "DEEP_OUTPUT_ANALYSIS",
+                "DEEP_FINDING_DISCOVERY",
+                "ATTACK_ANALYSIS",
+                "RISK_ASSESSMENT",
+                "FINAL_CONCLUSION",
+                "REPORT_READY",
+                "COMPLETED"
+            ],
+            default: "RECON_ANALYSIS",
+        },
+        currentStage: {
+            type: String,
+            default: "RECON_ANALYSIS",
+        },
+        currentFinding: {
+            type: mongoose.Schema.Types.Mixed,
+            default: null,
+        },
+        currentFindingIndex: {
+            type: Number,
+            default: 0,
+        },
+        candidateFindings: {
+            type: [candidateFindingSchema],
+            default: [],
+        },
+        currentQuestion: {
+            type: mongoose.Schema.Types.Mixed,
+            default: null,
+        },
+        studentAnswers: {
+            type: [mongoose.Schema.Types.Mixed],
+            default: [],
+        },
+        answerAttempts: {
+            type: [mongoose.Schema.Types.Mixed],
+            default: [],
+        },
+        hintsUsed: {
+            type: [mongoose.Schema.Types.Mixed],
+            default: [],
+        },
+        identifiedFindings: {
+            type: [findingSchema],
+            default: [],
+        },
+        evidence: {
+            type: [evidenceSchema],
+            default: [],
+        },
+        deepInvestigations: {
+            type: [deepInvestigationSchema],
+            default: [],
+        },
+        currentDeepIndex: {
+            type: Number,
+            default: 0,
+        },
+        toolRecommendations: {
+            type: [mongoose.Schema.Types.Mixed],
+            default: [],
+        },
+        toolExecutions: {
+            type: [mongoose.Schema.Types.Mixed],
+            default: [],
+        },
+        toolOutputs: {
+            type: [mongoose.Schema.Types.Mixed],
+            default: [],
+        },
+        deepFindings: {
+            type: [findingSchema],
+            default: [],
+        },
+        attackScenarios: {
+            type: [attackScenarioSchema],
+            default: [],
+        },
+        selectedAttackScenarios: {
+            type: [mongoose.Schema.Types.Mixed],
+            default: [],
+        },
+        riskAssessment: {
+            type: mongoose.Schema.Types.Mixed,
+            default: null,
+        },
+        aiAnalyses: {
+            type: [mongoose.Schema.Types.Mixed],
+            default: [],
+        },
+        investigationTimeline: {
+            type: [timelineSchema],
+            default: [],
         },
         mission: {
             title: {
@@ -296,11 +615,11 @@ const investigationSchema = new mongoose.Schema(
             }),
         },
         finalConclusion: {
-            type: conclusionSchema,
+            type: mongoose.Schema.Types.Mixed,
             default: null,
         },
         report: {
-            type: reportSchema,
+            type: mongoose.Schema.Types.Mixed,
             default: null,
         },
     },

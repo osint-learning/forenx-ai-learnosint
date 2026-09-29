@@ -16,6 +16,7 @@ interface User {
   role: string;
   xp: number;
   level: number;
+  completedLessons?: any[];
 }
 
 interface AuthContextType {

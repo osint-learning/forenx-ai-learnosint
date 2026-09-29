@@ -1,4 +1,4 @@
-﻿/**
+/**
  * ForenX AI LearnOSINT - Docker Tool Execution Service
  * 
  * Secure execution bridge between backend services and the isolated
@@ -51,6 +51,11 @@ const ALLOWED_TOOLS = {
         binary: "whois",
         defaultTimeoutMs: 15000,
         description: "Domain WHOIS record query client",
+    },
+    curl: {
+        binary: "curl",
+        defaultTimeoutMs: 20000,
+        description: "Command-line tool for transferring data with URLs and HTTP inspection",
     },
     whatweb: {
         binary: "whatweb",
@@ -122,14 +127,24 @@ const ALLOWED_TOOLS = {
 /**
  * Check if Docker daemon is responsive
  */
+let _cachedHealthCheck = null;
+let _cachedImageCheck = null;
+let _lastCheckTime = 0;
+
 const checkDockerHealth = () => {
+    const now = Date.now();
+    if (_cachedHealthCheck && _cachedHealthCheck.available && (now - _lastCheckTime < 60000)) {
+        return _cachedHealthCheck;
+    }
     try {
         execFileSync("docker", ["version"], {
             stdio: "pipe",
-            timeout: 5000,
+            timeout: 15000,
             windowsHide: true,
         });
-        return { available: true, error: null };
+        _cachedHealthCheck = { available: true, error: null };
+        _lastCheckTime = now;
+        return _cachedHealthCheck;
     } catch (err) {
         return {
             available: false,
@@ -142,19 +157,27 @@ const checkDockerHealth = () => {
  * Check if the designated OSINT tools Docker image exists locally
  */
 const checkDockerImage = () => {
+    const now = Date.now();
+    if (_cachedImageCheck && _cachedImageCheck.loaded && (now - _lastCheckTime < 60000)) {
+        return _cachedImageCheck;
+    }
     try {
         const out = execFileSync("docker", ["images", "-q", DOCKER_IMAGE], {
             encoding: "utf8",
-            timeout: 5000,
+            timeout: 15000,
             windowsHide: true,
         });
         const hasImage = !!out.trim();
-        return {
+        _cachedImageCheck = {
             loaded: hasImage,
             image: DOCKER_IMAGE,
             error: hasImage ? null : `Docker image '${DOCKER_IMAGE}' not found locally.`,
         };
+        return _cachedImageCheck;
     } catch (err) {
+        if (_cachedImageCheck && _cachedImageCheck.loaded) {
+            return _cachedImageCheck;
+        }
         return {
             loaded: false,
             image: DOCKER_IMAGE,

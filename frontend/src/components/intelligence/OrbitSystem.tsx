@@ -1,9 +1,8 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { GlassCard } from '../ui/GlassCard';
 import { Badge } from '../ui/Badge';
 import {
-  BookOpen,
   Compass,
   Radar,
   Terminal,
@@ -27,14 +26,6 @@ interface OrbitModule {
 }
 
 const orbitModules: OrbitModule[] = [
-  {
-    id: 'learn',
-    name: 'Learn',
-    category: 'ACADEMY',
-    description: 'Learn OSINT concepts, techniques and investigation methods.',
-    path: '/learn',
-    icon: <BookOpen size={24} />
-  },
   {
     id: 'tool-explorer',
     name: 'Tool Explorer',

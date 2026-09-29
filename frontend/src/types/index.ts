@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // TOOL CATEGORY
 // ============================================================
 
@@ -653,6 +653,109 @@ export interface InvestigationReportData {
   generatedAt?: string;
 }
 
+export interface InvestigationCandidateFinding {
+  id: string;
+  title: string;
+  category: string;
+  severity: 'Critical' | 'High' | 'Medium' | 'Low' | 'Info';
+  description: string;
+  whyItMatters?: string;
+  source: string;
+  evidenceData?: string[];
+  question: string;
+  targetConcept?: string;
+  hints: string[];
+  explanation: string;
+  limitations?: string;
+  status: 'pending' | 'active' | 'discovered' | 'skipped';
+}
+
+export interface InvestigationEvidence {
+  id: string;
+  findingId?: string;
+  title: string;
+  category: string;
+  severity: 'Critical' | 'High' | 'Medium' | 'Low' | 'Info';
+  description: string;
+  source: string;
+  evidenceData?: string[];
+  discoveredBy: string;
+  aiExplanation?: string;
+  status: string;
+  collectedAt?: string;
+}
+
+export interface InvestigationAttackScenario {
+  id: string;
+  title: string;
+  description: string;
+  relevantFindings: string[];
+  evidenceReferences: string[];
+  isCorrect: boolean;
+  explanation: string;
+}
+
+export interface InvestigationRiskAssessment {
+  overallRisk: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+  riskScore: number;
+  severityDistribution: {
+    critical: number;
+    high: number;
+    medium: number;
+    low: number;
+    info: number;
+  };
+  evidenceCount: number;
+  potentialAttackCount: number;
+  confidence: string;
+  breakdown?: string[];
+  generatedAt?: string;
+}
+
+export interface InvestigationDeepItem {
+  findingId?: string;
+  findingTitle: string;
+  findingCategory: string;
+  reason?: string;
+  recommendedTools: Array<{
+    toolName: string;
+    category: string;
+    command: string;
+    rationale: string;
+    priority: string;
+    practiceToolKey?: string;
+  }>;
+  selectedTool?: string;
+  toolExecution?: {
+    tool?: string;
+    toolName?: string;
+    command: string;
+    stdout: string;
+    stderr: string;
+    exitCode: number;
+    timestamp?: string;
+  };
+  toolExecutions?: Array<{
+    tool?: string;
+    toolName?: string;
+    command: string;
+    stdout: string;
+    stderr: string;
+    exitCode: number;
+    timestamp?: string;
+  }>;
+  candidateFindings?: InvestigationCandidateFinding[];
+  currentFindingIndex?: number;
+  status: 'pending' | 'in_progress' | 'completed';
+}
+
+export interface InvestigationTimelineItem {
+  stage: string;
+  event: string;
+  description?: string;
+  timestamp: string;
+}
+
 export interface InvestigationRecord {
   _id: string;
   user: string;
@@ -660,6 +763,65 @@ export interface InvestigationRecord {
   domain?: string;
   reconData: any;
   status: string;
+  investigationState?:
+    | 'RECON_ANALYSIS'
+    | 'FINDING_DISCOVERY'
+    | 'ANSWER_VALIDATION'
+    | 'HINT_REQUIRED'
+    | 'EVIDENCE_COLLECTION'
+    | 'NEXT_FINDING'
+    | 'DEEP_INVESTIGATION'
+    | 'TOOL_SELECTION'
+    | 'TOOL_EXECUTION'
+    | 'DEEP_OUTPUT_ANALYSIS'
+    | 'DEEP_FINDING_DISCOVERY'
+    | 'ATTACK_ANALYSIS'
+    | 'RISK_ASSESSMENT'
+    | 'FINAL_CONCLUSION'
+    | 'REPORT_READY'
+    | 'COMPLETED';
+  currentStage?: string;
+  currentFinding?: InvestigationCandidateFinding | null;
+  currentFindingIndex?: number;
+  candidateFindings?: InvestigationCandidateFinding[];
+  currentQuestion?: {
+    text: string;
+    findingId?: string;
+    attemptCount?: number;
+    hintsGiven?: string[];
+    source?: string;
+  } | null;
+  studentAnswers?: any[];
+  answerAttempts?: Array<{
+    stage: string;
+    findingId?: string;
+    question: string;
+    studentAnswer: string;
+    status: 'CORRECT' | 'PARTIALLY_CORRECT' | 'INCORRECT';
+    attemptNumber: number;
+    hintLevel: number;
+    aiResponse: string;
+    timestamp: string;
+  }>;
+  hintsUsed?: any[];
+  identifiedFindings?: InvestigationFinding[];
+  evidence?: InvestigationEvidence[];
+  deepInvestigations?: InvestigationDeepItem[];
+  currentDeepIndex?: number;
+  toolRecommendations?: any[];
+  toolExecutions?: any[];
+  deepFindings?: InvestigationFinding[];
+  attackScenarios?: InvestigationAttackScenario[];
+  selectedAttackScenarios?: Array<{
+    scenarioId: string;
+    title: string;
+    isCorrect: boolean;
+    studentChoice: string;
+    aiFeedback: string;
+    timestamp: string;
+  }>;
+  riskAssessment?: InvestigationRiskAssessment | null;
+  investigationTimeline?: InvestigationTimelineItem[];
   mission?: InvestigationMission;
   objectives?: InvestigationObjective[];
   findings?: InvestigationFinding[];
@@ -668,8 +830,8 @@ export interface InvestigationRecord {
   studentActions?: InvestigationAction[];
   evaluation?: InvestigationEvaluation;
   progress?: number;
-  finalConclusion?: InvestigationConclusion;
-  report?: InvestigationReportData;
+  finalConclusion?: any;
+  report?: any;
   createdAt: string;
   updatedAt: string;
 }
@@ -839,4 +1001,31 @@ export interface AiMentorTestResponse {
   response: string;
   createdAt: string;
   message?: string;
+}
+
+export interface Lesson {
+  _id: string;
+  tool?: string | {
+    _id?: string;
+    name?: string;
+    category?: string;
+    difficulty?: string;
+    icon?: string;
+    shortDescription?: string;
+    commands?: Array<{ title?: string; command?: string; explanation?: string }>;
+    examples?: Array<{ title?: string; command?: string; output?: string }>;
+  };
+  lessonNumber: number;
+  title: string;
+  shortDescription?: string;
+  objectives?: string[];
+  content: string;
+  keyPoints?: string[];
+  example?: string;
+  estimatedTime?: number;
+  difficulty?: 'Beginner' | 'Intermediate' | 'Advanced' | string;
+  order?: number;
+  isPublished?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }

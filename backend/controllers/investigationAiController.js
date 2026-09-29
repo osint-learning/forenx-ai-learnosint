@@ -148,6 +148,87 @@ const correlateFindings = asyncHandler(async (req, res) => {
     });
 });
 
+// @desc    Add a manual or evidence-based finding
+// @route   POST /api/investigations/:id/findings
+// @access  Private
+const addFinding = asyncHandler(async (req, res) => {
+    const investigation = await getOwnedInvestigation(req.params.id, req.user._id);
+    if (!investigation) {
+        return res.status(404).json({ success: false, message: "Investigation not found or unauthorized" });
+    }
+
+    const { title, category, severity, description, source, relatedEvidence, correlationInfo } = req.body;
+    if (!title || !description) {
+        return res.status(400).json({ success: false, message: "Title and description are required" });
+    }
+
+    const newFinding = {
+        title: title.trim(),
+        category: category || "General",
+        severity: severity || "Medium",
+        description: description.trim(),
+        source: source || "Reconnaissance Analysis",
+        relatedEvidence: Array.isArray(relatedEvidence) ? relatedEvidence : (relatedEvidence ? [relatedEvidence] : []),
+        correlationInfo: correlationInfo || "",
+        status: "Identified",
+        createdAt: new Date(),
+    };
+
+    if (!Array.isArray(investigation.findings)) {
+        investigation.findings = [];
+    }
+    investigation.findings.push(newFinding);
+
+    if (!Array.isArray(investigation.studentActions)) {
+        investigation.studentActions = [];
+    }
+    investigation.studentActions.push({
+        actionType: "Finding Identified",
+        description: `Identified finding: ${title} (${severity || "Medium"})`,
+        targetItem: title,
+        timestamp: new Date(),
+    });
+
+    const evaluation = aiService.evaluateStudentProgress(investigation);
+    investigation.evaluation = evaluation;
+
+    await investigation.save();
+
+    res.status(201).json({
+        success: true,
+        message: "Finding added successfully",
+        finding: investigation.findings[investigation.findings.length - 1],
+        findings: investigation.findings,
+        evaluation: investigation.evaluation,
+    });
+});
+
+// @desc    Delete a finding
+// @route   DELETE /api/investigations/:id/findings/:findingId
+// @access  Private
+const deleteFinding = asyncHandler(async (req, res) => {
+    const investigation = await getOwnedInvestigation(req.params.id, req.user._id);
+    if (!investigation) {
+        return res.status(404).json({ success: false, message: "Investigation not found or unauthorized" });
+    }
+
+    const { findingId } = req.params;
+    if (Array.isArray(investigation.findings)) {
+        investigation.findings = investigation.findings.filter(f => f._id.toString() !== findingId);
+    }
+
+    const evaluation = aiService.evaluateStudentProgress(investigation);
+    investigation.evaluation = evaluation;
+
+    await investigation.save();
+
+    res.json({
+        success: true,
+        message: "Finding removed successfully",
+        findings: investigation.findings,
+    });
+});
+
 // @desc    Get current findings
 // @route   GET /api/investigations/:id/findings
 // @access  Private
@@ -157,17 +238,10 @@ const getFindings = asyncHandler(async (req, res) => {
         return res.status(404).json({ success: false, message: "Investigation not found or unauthorized" });
     }
 
-    // If findings empty, auto-generate initial findings
-    if (!investigation.findings || investigation.findings.length === 0) {
-        const findings = await aiService.correlateInvestigationFindings(investigation);
-        investigation.findings = findings;
-        await investigation.save();
-    }
-
     res.json({
         success: true,
-        count: investigation.findings.length,
-        findings: investigation.findings,
+        count: (investigation.findings || []).length,
+        findings: investigation.findings || [],
     });
 });
 
@@ -322,6 +396,8 @@ module.exports = {
     getNextStep,
     correlateFindings,
     getFindings,
+    addFinding,
+    deleteFinding,
     logStudentAction,
     getEvaluation,
 };

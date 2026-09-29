@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState, useRef } from 'react';
+import { Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useApp } from '../context/AppContext';
 import { IntelligenceCore } from '../components/intelligence/IntelligenceCore';
@@ -14,9 +14,15 @@ import {
   Bot,
   Loader2,
   TrendingUp,
-  Target,
-  ListOrdered
+  ListOrdered,
+  FileText,
+  Eye,
+  Download,
+  ShieldAlert,
+  ArrowRight
 } from 'lucide-react';
+import { InvestigationReportModal } from '../components/investigations/InvestigationReportModal';
+import { useNavigate } from 'react-router-dom';
 
 export const Dashboard: React.FC = () => {
   const { user } = useAuth();
@@ -26,6 +32,11 @@ export const Dashboard: React.FC = () => {
   const [learningRecs, setLearningRecs] = useState<PersonalizedLearningResponse | null>(null);
   const [loadingRecs, setLoadingRecs] = useState(false);
   const [recsError, setRecsError] = useState<string | null>(null);
+
+  // Investigation Reports state
+  const [investigationReports, setInvestigationReports] = useState<any[]>([]);
+  const [loadingReports, setLoadingReports] = useState(false);
+  const [selectedReport, setSelectedReport] = useState<any | null>(null);
 
   const loadRecommendations = async () => {
     try {
@@ -45,18 +56,34 @@ export const Dashboard: React.FC = () => {
     }
   };
 
+  const loadInvestigationReports = async () => {
+    try {
+      setLoadingReports(true);
+      const res = await OsintService.getAllCompletedUserReports();
+      if (Array.isArray(res)) {
+        setInvestigationReports(res);
+      }
+    } catch (err) {
+      console.error('Failed to load investigation reports:', err);
+    } finally {
+      setLoadingReports(false);
+    }
+  };
+
+  const loadedUserRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (user?.role === 'admin') return;
+    if (!user || user?.role === 'admin') return;
+    const userKey = user.id || (user as any)._id || user.email;
+    if (loadedUserRef.current === userKey) return;
+    loadedUserRef.current = userKey;
     loadRecommendations();
-  }, [user]);
+    loadInvestigationReports();
+  }, [user?.id, (user as any)?._id, user?.email, user?.role]);
 
   if (user?.role === 'admin') {
     return <Navigate to="/admin" replace />;
   }
-
-  // Safe property extraction from backend API structure
-  const recList =
-    learningRecs?.recommendation?.recommendations || [];
 
   const learningFocus =
     learningRecs?.recommendation?.learningFocus ||
@@ -71,13 +98,6 @@ export const Dashboard: React.FC = () => {
   const agentLevel =
     learningRecs?.studentProfile?.level ||
     userProfile.level;
-
-  const getDifficultyBadgeVariant = (diff?: string): 'emerald' | 'cyan' | 'danger' | 'warning' => {
-    const d = (diff || '').toLowerCase();
-    if (d === 'advanced' || d === 'hard') return 'danger';
-    if (d === 'intermediate' || d === 'medium') return 'cyan';
-    return 'emerald';
-  };
 
   return (
     <div className="space-y-12">
@@ -191,56 +211,155 @@ export const Dashboard: React.FC = () => {
                 </div>
               )}
             </GlassCard>
-
-            {/* Recommendations Grid */}
-            {recList.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {recList.map((rec, idx) => {
-                  const toolName = rec?.tool || 'OSINT Tool';
-                  const toolDiff = rec?.difficulty || 'Beginner';
-                  const toolReason = rec?.reason || 'Recommended based on your current skill level.';
-                  return (
-                    <GlassCard
-                      key={idx}
-                      glow="cyan"
-                      className="p-5 flex flex-col justify-between border border-[#7efeff]/20 hover:border-[#00ff99] transition-all bg-[#011417]/80"
-                    >
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <h4 className="font-mono font-bold text-white text-base">
-                            {toolName}
-                          </h4>
-                          <Badge variant={getDifficultyBadgeVariant(toolDiff)}>
-                            {toolDiff}
-                          </Badge>
-                        </div>
-
-                        <p className="text-xs font-mono text-slate-300 leading-relaxed pt-1">
-                          {toolReason}
-                        </p>
-                      </div>
-
-                      <div className="pt-4 mt-2">
-                        <button
-                          onClick={() => navigate(`/practice-labs?tool=${encodeURIComponent(toolName)}`)}
-                          className="w-full py-2 px-3 rounded-lg bg-[#00ff99]/15 border border-[#00ff99]/40 hover:bg-[#00ff99]/30 text-[#00ff99] font-mono text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer"
-                        >
-                          <Target size={13} />
-                          Launch {toolName} Lab
-                        </button>
-                      </div>
-                    </GlassCard>
-                  );
-                })}
-              </div>
-            ) : (
-              <GlassCard className="p-4 text-center font-mono text-xs text-slate-400">
-                No specific tools recommended at this time.
-              </GlassCard>
-            )}
           </div>
         )}
       </section>
+
+      {/* ======================================================
+          INVESTIGATION REPORTS (AI VULNERABILITY INVESTIGATIONS)
+      ======================================================= */}
+      <section className="space-y-6 pt-6 border-t border-[#00ff99]/20 pb-12">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-mono text-[#00ff99] uppercase tracking-wider mb-1">
+              <FileText size={15} />
+              <span>Cybersecurity Intel & Assessments</span>
+            </div>
+            <h2 className="text-2xl font-mono font-bold text-white uppercase flex items-center gap-2">
+              INVESTIGATION <span className="text-[#00ff99]">REPORTS</span>
+            </h2>
+            <p className="text-xs font-mono text-slate-400">
+              Complete professional investigation reports generated from real reconnaissance and AI-guided vulnerability investigations.
+            </p>
+          </div>
+
+          <GlowButton
+            variant="ghost"
+            onClick={() => navigate('/recon')}
+            icon={<ArrowRight size={14} />}
+          >
+            New Investigation (Recon)
+          </GlowButton>
+        </div>
+
+        {loadingReports ? (
+          <div className="py-8 flex items-center justify-center gap-3 text-slate-400 font-mono text-xs">
+            <Loader2 size={18} className="animate-spin text-[#00ff99]" />
+            <span>Loading completed investigation reports...</span>
+          </div>
+        ) : investigationReports.length === 0 ? (
+          <GlassCard className="p-8 text-center font-mono space-y-3 border-dashed border-white/20">
+            <ShieldAlert size={36} className="mx-auto text-slate-500" />
+            <h4 className="text-sm font-bold text-white uppercase">No Investigation Reports Yet</h4>
+            <p className="text-xs text-slate-400 max-w-lg mx-auto">
+              Run a target in the <span className="text-[#00ff99]">Recon Engine</span> and click <span className="text-white font-bold">"Send to Investigation"</span> to discover security weaknesses with the AI mentor and generate a full 14-section cybersecurity assessment report.
+            </p>
+            <div className="pt-2">
+              <GlowButton variant="primary" onClick={() => navigate('/recon')}>
+                Launch Recon Engine
+              </GlowButton>
+            </div>
+          </GlassCard>
+        ) : (
+          <GlassCard glow="emerald" className="overflow-hidden border border-white/10 p-0">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left font-mono text-xs">
+                <thead className="bg-black/60 text-slate-400 uppercase text-[11px] border-b border-white/10">
+                  <tr>
+                    <th className="py-3 px-4">Target</th>
+                    <th className="py-3 px-4">Date</th>
+                    <th className="py-3 px-4">Risk</th>
+                    <th className="py-3 px-4 text-center">Findings</th>
+                    <th className="py-3 px-4 text-center">Evidence</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {investigationReports.map((inv) => {
+                    const riskLevel = inv.riskAssessment?.overallRisk || inv.report?.riskAssessment?.overallRisk || 'MEDIUM';
+                    const riskBadge =
+                      riskLevel === 'CRITICAL' ? (
+                        <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold border border-rose-500/40 text-[10px]">
+                          CRITICAL
+                        </span>
+                      ) : riskLevel === 'HIGH' ? (
+                        <span className="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 font-bold border border-purple-500/40 text-[10px]">
+                          HIGH
+                        </span>
+                      ) : riskLevel === 'MEDIUM' ? (
+                        <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40 text-[10px]">
+                          MEDIUM
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/40 text-[10px]">
+                          LOW
+                        </span>
+                      );
+
+                    return (
+                      <tr key={inv.investigationId} className="hover:bg-white/[0.02] transition-colors">
+                        <td className="py-3 px-4">
+                          <div className="font-bold text-white text-xs">{inv.target}</div>
+                          <div className="text-[10px] text-slate-500">{inv.domain || 'Target Host'}</div>
+                        </td>
+                        <td className="py-3 px-4 text-slate-300 text-[11px]">
+                          {new Date(inv.updatedAt || inv.createdAt).toLocaleDateString(undefined, {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric'
+                          })}
+                        </td>
+                        <td className="py-3 px-4">{riskBadge}</td>
+                        <td className="py-3 px-4 text-center font-bold text-white">
+                          {inv.findingsCount || inv.report?.identifiedFindings?.length || 0}
+                        </td>
+                        <td className="py-3 px-4 text-center text-[#00ff99] font-bold">
+                          {inv.evidenceCount || inv.report?.evidenceCollected?.length || 0}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              onClick={() => {
+                                if (inv.report) {
+                                  setSelectedReport(inv.report);
+                                } else {
+                                  navigate(`/investigations/${inv.investigationId}`);
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded bg-[#00ff99]/15 hover:bg-[#00ff99]/30 text-[#00ff99] border border-[#00ff99]/40 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                            >
+                              <Eye size={12} /> VIEW
+                            </button>
+                            {inv.report && (
+                              <button
+                                onClick={() => {
+                                  setSelectedReport(inv.report);
+                                  setTimeout(() => window.print(), 350);
+                                }}
+                                className="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-slate-200 border border-white/20 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                              >
+                                <Download size={12} /> PDF
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </GlassCard>
+        )}
+      </section>
+
+      {/* Investigation Report Modal for viewing / printing full 14-section report */}
+      {selectedReport && (
+        <InvestigationReportModal
+          report={selectedReport}
+          onClose={() => setSelectedReport(null)}
+        />
+      )}
     </div>
   );
 };

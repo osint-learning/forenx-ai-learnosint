@@ -6,6 +6,7 @@ import ProtectedRoute from "./ProtectedRoute";
 
 import { Dashboard } from "../pages/Dashboard";
 import { Learn } from "../pages/Learn";
+import { LessonDetail } from "../pages/LessonDetail";
 import { ToolExplorer } from "../pages/ToolExplorer";
 import { PracticeLabs } from "../pages/PracticeLabs";
 import { ReconEngine } from "../pages/ReconEngine";
@@ -63,6 +64,24 @@ export const AppRouter: React.FC = () => {
         element={
           <ProtectedRoute>
             {user?.role === "admin" ? <Navigate to="/admin" replace /> : <Learn />}
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/learn/:id"
+        element={
+          <ProtectedRoute>
+            {user?.role === "admin" ? <Navigate to="/admin" replace /> : <LessonDetail />}
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/lesson-viewer/:id"
+        element={
+          <ProtectedRoute>
+            {user?.role === "admin" ? <Navigate to="/admin" replace /> : <LessonDetail />}
           </ProtectedRoute>
         }
       />

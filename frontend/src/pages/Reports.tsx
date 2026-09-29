@@ -1,16 +1,57 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { GlassCard } from '../components/ui/GlassCard';
 import { GlowButton } from '../components/ui/GlowButton';
 import { Badge } from '../components/ui/Badge';
-import { FileText, Download, Eye } from 'lucide-react';
-import confetti from 'canvas-confetti';
+import {
+  FileText,
+  Download,
+  Eye,
+  Shield,
+  Loader2,
+  Calendar,
+  ArrowRight,
+  Sparkles
+} from 'lucide-react';
+import { OsintService } from '../services/api';
+import { InvestigationReportModal } from '../components/investigations/InvestigationReportModal';
 
 export const Reports: React.FC = () => {
-  const [showPreviewModal, setShowPreviewModal] = useState(false);
+  const navigate = useNavigate();
+  const [reports, setReports] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedReport, setSelectedReport] = useState<any | null>(null);
 
-  const handleExportPdf = () => {
-    confetti({ particleCount: 80, spread: 60, origin: { y: 0.7 } });
-    alert('Exporting Executive PDF Security Report for phantom-corp-sec.org...');
+  const loadReports = async () => {
+    try {
+      setLoading(true);
+      const res = await OsintService.getAllCompletedUserReports();
+      if (Array.isArray(res)) {
+        setReports(res);
+      }
+    } catch (err) {
+      console.error('Failed to load intelligence reports:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadReports();
+  }, []);
+
+  const getThreatBadge = (level: string) => {
+    const l = (level || '').toUpperCase();
+    switch (l) {
+      case 'CRITICAL':
+        return <Badge variant="danger">CRITICAL RISK</Badge>;
+      case 'HIGH':
+        return <Badge variant="purple">HIGH RISK</Badge>;
+      case 'MEDIUM':
+        return <Badge variant="cyan">MEDIUM RISK</Badge>;
+      default:
+        return <Badge variant="emerald">LOW RISK</Badge>;
+    }
   };
 
   return (
@@ -20,91 +61,173 @@ export const Reports: React.FC = () => {
         <div>
           <h1 className="text-3xl font-mono font-bold text-white uppercase flex items-center gap-3">
             <FileText className="text-[#00ff99]" size={32} />
-            INTELLIGENCE REPORTS <span className="neon-text-emerald">// EXPORTS</span>
+            INTELLIGENCE REPORTS <span className="neon-text-emerald">// ASSESSMENTS</span>
           </h1>
           <p className="text-slate-400 font-mono text-xs sm:text-sm mt-1">
-            Generate executive vulnerability reports, risk breakdowns, and timeline summaries.
+            Complete 14-section cybersecurity assessment reports generated from real reconnaissance and AI-guided vulnerability investigations.
           </p>
         </div>
 
         <div className="flex gap-3">
-          <GlowButton variant="secondary" icon={<Eye size={14} />} onClick={() => setShowPreviewModal(true)}>
-            HTML Preview
-          </GlowButton>
-          <GlowButton variant="primary" icon={<Download size={14} />} onClick={handleExportPdf}>
-            Export PDF
+          <GlowButton
+            variant="primary"
+            icon={<ArrowRight size={14} />}
+            onClick={() => navigate('/recon')}
+          >
+            New Target Recon
           </GlowButton>
         </div>
       </div>
 
-      {/* Main Report Card */}
-      <GlassCard glow="emerald" className="p-8 space-y-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-6">
-          <div>
-            <Badge variant="emerald">CONFIDENTIAL OSINT REPORT</Badge>
-            <h2 className="text-2xl font-mono font-bold text-white mt-2">Target Assessment: phantom-corp-sec.org</h2>
-            <p className="text-xs font-mono text-slate-400 mt-1">Generated on August 1, 2026 by ForenX AI OSINT Core</p>
-          </div>
-          <div className="text-right">
-            <span className="text-xs font-mono text-slate-400">Overall Risk Score</span>
-            <div className="text-3xl font-bold font-mono text-rose-400">78 / 100</div>
-          </div>
+      {loading ? (
+        <div className="py-20 flex flex-col items-center justify-center gap-3 text-slate-400 font-mono text-xs">
+          <Loader2 size={24} className="animate-spin text-[#00ff99]" />
+          <span>Loading cybersecurity investigation reports...</span>
         </div>
-
-        {/* Executive Summary */}
-        <div className="space-y-2 font-mono">
-          <h4 className="text-xs font-bold text-[#00ff99] uppercase">Executive Summary</h4>
-          <p className="text-xs text-slate-300 bg-white/5 p-4 rounded-xl border border-white/5 leading-relaxed">
-            Automated intelligence collection against target domain <span className="text-white font-bold">phantom-corp-sec.org</span> uncovered multiple exposed network services including unauthenticated SCADA telemetry endpoints and softfail email SPF policies susceptible to domain spoofing.
+      ) : reports.length === 0 ? (
+        <GlassCard className="p-12 text-center font-mono space-y-4 border-dashed border-white/20">
+          <Shield size={44} className="mx-auto text-slate-500" />
+          <h3 className="text-base font-bold text-white uppercase">No Investigation Reports Generated Yet</h3>
+          <p className="text-xs text-slate-400 max-w-xl mx-auto leading-relaxed">
+            Investigation reports are created by executing real target scans in the <span className="text-[#00ff99] font-bold">Recon Engine</span> and choosing <span className="text-white font-bold">"Send to Investigation"</span>. The AI Mentor will guide you through discovered weaknesses, progressive hints, deep tool execution, and risk assessment before compiling a comprehensive 14-section assessment report.
           </p>
-        </div>
+          <div className="pt-2">
+            <GlowButton variant="primary" onClick={() => navigate('/recon')}>
+              Start Reconnaissance Scan
+            </GlowButton>
+          </div>
+        </GlassCard>
+      ) : (
+        <div className="space-y-6">
+          {reports.map((item) => {
+            const rep = item.report || {};
+            const risk = rep.riskAssessment || item.riskAssessment || {
+              overallRisk: 'MEDIUM',
+              overallScore: 50,
+              severityDistribution: { critical: 0, high: 0, medium: 0, low: 0 }
+            };
+            const findingsCount = item.findingsCount || rep.identifiedFindings?.length || 0;
+            const evidenceCount = item.evidenceCount || rep.evidenceCollected?.length || 0;
+            const targetName = item.target || rep.overview?.target || 'Target System';
+            const reportDate = new Date(item.updatedAt || item.createdAt).toLocaleDateString(undefined, {
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric'
+            });
 
-        {/* Findings Count Breakdown */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 font-mono text-xs">
-          <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300">
-            <div className="text-lg font-bold">1 Critical</div>
-            <span className="text-[10px] text-slate-400">CVE-2023-9918 SCADA</span>
-          </div>
-          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300">
-            <div className="text-lg font-bold">2 High</div>
-            <span className="text-[10px] text-slate-400">Exposed Staging API</span>
-          </div>
-          <div className="p-3 rounded-lg bg-purple-500/10 border border-purple-500/30 text-purple-300">
-            <div className="text-lg font-bold">3 Medium</div>
-            <span className="text-[10px] text-slate-400">Permissive SPF</span>
-          </div>
-          <div className="p-3 rounded-lg bg-[#00ff99]/10 border border-[#00ff99]/30 text-[#00ff99]">
-            <div className="text-lg font-bold">4 Low</div>
-            <span className="text-[10px] text-slate-400">DNS Banner Info</span>
-          </div>
-        </div>
-      </GlassCard>
+            return (
+              <GlassCard key={item.investigationId} glow="emerald" className="p-6 space-y-6">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-5">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      {getThreatBadge(risk.overallRisk)}
+                      <span className="text-[11px] font-mono text-slate-400 flex items-center gap-1">
+                        <Calendar size={12} /> {reportDate}
+                      </span>
+                    </div>
+                    <h2 className="text-xl font-mono font-bold text-white">
+                      Target Assessment: {targetName}
+                    </h2>
+                    <p className="text-xs font-mono text-slate-400">
+                      Domain: <span className="text-[#00ff99]">{item.domain || targetName}</span> | Status: <span className="text-slate-300 font-bold">{item.investigationState}</span>
+                    </p>
+                  </div>
 
-      {/* HTML Preview Modal */}
-      {showPreviewModal && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
-          <GlassCard glow="cyan" className="w-full max-w-2xl p-6 space-y-4 max-h-[80vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <h3 className="font-mono font-bold text-white text-sm">HTML Report Document Preview</h3>
-              <GlowButton variant="ghost" onClick={() => setShowPreviewModal(false)}>Close</GlowButton>
-            </div>
+                  <div className="flex items-center gap-6">
+                    <div className="text-right font-mono">
+                      <span className="text-[10px] text-slate-400 uppercase tracking-wider block">Risk Score</span>
+                      <div className="text-2xl font-black text-rose-400">
+                        {risk.overallScore || 0} <span className="text-xs text-slate-500 font-normal">/ 100</span>
+                      </div>
+                    </div>
 
-            <div className="bg-black/90 p-4 rounded-lg font-mono text-xs text-[#00ff99] border border-[#00ff99]/30 space-y-2">
-              <pre className="whitespace-pre-wrap">{`<!DOCTYPE html>
-<html>
-<head>
-  <title>Executive OSINT Intelligence Report</title>
-</head>
-<body style="background: #030303; color: #fff;">
-  <h1>FORENX AI SECURITY ASSESSMENT</h1>
-  <h2>Target: phantom-corp-sec.org</h2>
-  <p>Risk Rating: HIGH (78/100)</p>
-</body>
-</html>`}</pre>
-            </div>
-          </GlassCard>
+                    <div className="flex gap-2">
+                      {rep.executiveSummary && (
+                        <GlowButton
+                          variant="secondary"
+                          icon={<Eye size={14} />}
+                          onClick={() => setSelectedReport(rep)}
+                        >
+                          View Report
+                        </GlowButton>
+                      )}
+                      {rep.executiveSummary ? (
+                        <GlowButton
+                          variant="primary"
+                          icon={<Download size={14} />}
+                          onClick={() => {
+                            setSelectedReport(rep);
+                            setTimeout(() => window.print(), 350);
+                          }}
+                        >
+                          Export PDF
+                        </GlowButton>
+                      ) : (
+                        <GlowButton
+                          variant="secondary"
+                          onClick={() => navigate(`/investigations/${item.investigationId}`)}
+                        >
+                          Resume Investigation
+                        </GlowButton>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Executive Summary Snippet */}
+                {rep.executiveSummary && (
+                  <div className="space-y-2 font-mono text-xs">
+                    <div className="text-[#00ff99] font-bold uppercase text-[11px] flex items-center gap-1.5">
+                      <Sparkles size={13} /> Executive Summary
+                    </div>
+                    <p className="text-slate-300 bg-white/5 p-4 rounded-xl border border-white/5 leading-relaxed">
+                      {rep.executiveSummary}
+                    </p>
+                  </div>
+                )}
+
+                {/* Severity Breakdown */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono text-xs">
+                  <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300">
+                    <div className="text-base font-bold">
+                      {risk.severityDistribution?.critical || 0} Critical
+                    </div>
+                    <span className="text-[10px] text-slate-400">Immediate Action</span>
+                  </div>
+                  <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300">
+                    <div className="text-base font-bold">
+                      {risk.severityDistribution?.high || 0} High
+                    </div>
+                    <span className="text-[10px] text-slate-400">Significant Weakness</span>
+                  </div>
+                  <div className="p-3 rounded-lg bg-purple-500/10 border border-purple-500/30 text-purple-300">
+                    <div className="text-base font-bold">
+                      {risk.severityDistribution?.medium || 0} Medium
+                    </div>
+                    <span className="text-[10px] text-slate-400">Defensive Gaps</span>
+                  </div>
+                  <div className="p-3 rounded-lg bg-[#00ff99]/10 border border-[#00ff99]/30 text-[#00ff99]">
+                    <div className="text-base font-bold">
+                      {findingsCount} Findings / {evidenceCount} Evidences
+                    </div>
+                    <span className="text-[10px] text-slate-400">Verified Findings</span>
+                  </div>
+                </div>
+              </GlassCard>
+            );
+          })}
         </div>
+      )}
+
+      {/* Full 14-Section Professional Report Modal & PDF exporter */}
+      {selectedReport && (
+        <InvestigationReportModal
+          report={selectedReport}
+          onClose={() => setSelectedReport(null)}
+        />
       )}
     </div>
   );
 };
+
+export default Reports;

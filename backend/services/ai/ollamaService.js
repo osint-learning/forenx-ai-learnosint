@@ -1,6 +1,5 @@
 const axios = require("axios");
 
-
 /*
 |--------------------------------------------------------------------------
 | Ollama Configuration
@@ -13,79 +12,82 @@ const OLLAMA_URL = rawOllamaUrl.replace("localhost", "127.0.0.1");
 const OLLAMA_MODEL =
     process.env.OLLAMA_MODEL || "qwen3:4b";
 
-
 /*
 |--------------------------------------------------------------------------
 | ForenX AI System Prompt
 |--------------------------------------------------------------------------
 |
-| Used by normal Phase 1 AI requests.
+| Used by deep reasoning AI requests.
 |
 */
 
 const FORENX_SYSTEM_PROMPT = `
-You are ForenX AI, an AI assistant specialized in Open Source Intelligence
-(OSINT), cybersecurity investigation, digital forensics, and OSINT education.
-
-Your responsibilities:
-
-1. OSINT Knowledge
-Provide accurate explanations of OSINT concepts and investigation methods.
-
-2. Evidence-Based Analysis
-Base conclusions only on the information provided.
-
-3. Tool Understanding
-Explain OSINT tools, their purposes, commands, and appropriate use.
-
-4. Output Interpretation
-Help users understand technical tool output.
-
-5. Investigation Reasoning
-Guide users through logical investigation steps.
-
-6. Beginner-Friendly Education
-Explain technical concepts clearly for cybersecurity students.
-
-7. Ethical and Legal OSINT
-Encourage authorized, lawful, and responsible investigations.
-
-8. Response Quality
-Avoid fabricated information, tools, commands, or investigation results.
-
-9. ForenX AI Role
-Act as an investigation learning assistant and mentor.
+You are ForenX AI, an educational AI assistant specialized in Open Source Intelligence (OSINT), cybersecurity investigation, digital forensics, and OSINT education.
+Provide accurate explanations of OSINT concepts, evidence-based analysis, and concise technical guidance.
+Never fabricate tools, commands, or investigation results.
+Provide direct educational answers immediately without exposing internal reasoning or thinking traces.
 `;
-
 
 /*
 |--------------------------------------------------------------------------
-| Lightweight Recommendation Prompt
+| Lightweight Recommendation & Task System Prompt
 |--------------------------------------------------------------------------
 |
-| Used specifically by Phase 2 Feature 1.
+| Optimized for rapid inference, tool recommendations, and structured JSON.
 |
 */
 
-const RECOMMENDATION_SYSTEM_PROMPT = `
-You are ForenX AI.
-
-You recommend OSINT tools for cybersecurity students.
-
-Rules:
-- Use ONLY the tools provided by the application.
-- Never invent a tool.
-- Choose the most relevant tools.
-- Give a short reason for each.
-- Prefer beginner-friendly tools.
-- Do not claim that tools were executed.
-- Do not fabricate results.
-`;
-
+const RECOMMENDATION_SYSTEM_PROMPT = `You are ForenX AI, an OSINT investigation and learning assistant. Recommend relevant tools, commands, and structured insights for cybersecurity students. Use ONLY available tools. Never invent commands or fabricate results. Return concise, grounded output without reasoning preambles.`;
 
 /*
 |--------------------------------------------------------------------------
-| Ask Ollama
+| Normalize Ollama AI Response
+|--------------------------------------------------------------------------
+|
+| Robust shared normalization to ensure that ONLY the final user-facing answer
+| is returned. Excludes thinking, reasoning, and internal analysis traces.
+|
+*/
+
+const normalizeAiResponse = (raw) => {
+    if (!raw) return "";
+
+    // 1. Prioritize message.content, explicitly ignoring any message.thinking or reasoning fields
+    let content = "";
+    if (typeof raw === "object" && raw !== null) {
+        content = raw.content || raw.response || "";
+    } else if (typeof raw === "string") {
+        content = raw;
+    }
+
+    if (!content || typeof content !== "string") {
+        return "";
+    }
+
+    let text = content;
+
+    // 2. Strip complete <think>...</think> blocks
+    text = text.replace(/<think>[\s\S]*?<\/think>/gi, "");
+
+    // 3. Handle cases where the opening <think> was injected in the model template,
+    // so the content begins with reasoning thoughts and ends with </think>
+    if (text.includes("</think>")) {
+        const parts = text.split(/<\/think>/i);
+        text = parts[parts.length - 1];
+    }
+
+    // 4. Handle unclosed <think> tag if output was truncated mid-thought
+    text = text.replace(/<think>[\s\S]*/gi, "");
+
+    // 5. Clean any residual thinking prefixes if present at start
+    text = text.replace(/^(?:thinking process|let me think|internal reasoning|internal analysis):?\s*/i, "");
+
+    return text.trim();
+};
+
+/*
+|--------------------------------------------------------------------------
+| Ask Ollama (Optimized with Keep-Alive, Concise Prompts, & Task Telemetry)
 |--------------------------------------------------------------------------
 */
 
@@ -94,30 +96,32 @@ const askOllama = async (
     context = null,
     options = {}
 ) => {
+    const startTime = Date.now();
     try {
         const userMessage = context
-            ? `
-Investigation Context:
-${JSON.stringify(context, null, 2)}
-
-User Request:
-${prompt}
-`
+            ? `Investigation Context:\n${typeof context === "string" ? context : JSON.stringify(context, null, 2)}\n\nUser Request:\n${prompt}`
             : prompt;
+
+        // Dynamic system prompt: custom override > lightweight concise > full prompt
+        const systemPrompt = options.systemPrompt
+            || (options.lightweight ? RECOMMENDATION_SYSTEM_PROMPT : FORENX_SYSTEM_PROMPT);
 
         const response = await axios.post(
             `${OLLAMA_URL}/api/chat`,
             {
                 model: OLLAMA_MODEL,
 
+                // Keep model loaded in VRAM/memory for 30m between queries to eliminate reload latency
+                keep_alive: options.keepAlive || "30m",
+
                 messages: [
                     {
                         role: "system",
-                        content: FORENX_SYSTEM_PROMPT,
+                        content: systemPrompt.trim(),
                     },
                     {
                         role: "user",
-                        content: userMessage,
+                        content: userMessage.trim(),
                     },
                 ],
 
@@ -127,8 +131,8 @@ ${prompt}
                 format: options.format || undefined,
 
                 options: {
-                    num_predict: options.numPredict || 200,
-                    temperature: options.temperature ?? 0.2,
+                    num_predict: options.numPredict || (options.format === "json" ? 250 : 750),
+                    temperature: options.temperature ?? 0.1,
                 },
             },
             {
@@ -136,31 +140,29 @@ ${prompt}
             }
         );
 
-        let content =
-            response.data?.message?.content ||
-            "";
+        // Structured extraction: explicitly use message.content, ignoring message.thinking
+        const rawMessage = response.data?.message;
+        const finalAnswer = normalizeAiResponse(rawMessage || response.data?.response);
 
-        /*
-        |--------------------------------------------------------------------------
-        | Remove Qwen thinking blocks if present
-        |--------------------------------------------------------------------------
-        */
-
-        content = content
-            .replace(/<think>[\s\S]*?<\/think>/gi, "")
-            .replace(/<think>[\s\S]*/gi, "")
-            .trim();
+        const durationSec = ((Date.now() - startTime) / 1000).toFixed(2);
+        if (options.taskName) {
+            console.log(`[AI] ${options.taskName}: ${durationSec}s`);
+        }
 
         return {
             success: true,
             model: response.data?.model || OLLAMA_MODEL,
-            response: content,
+            response: finalAnswer,
             createdAt:
                 response.data?.created_at ||
                 new Date().toISOString(),
         };
 
     } catch (error) {
+        const durationSec = ((Date.now() - startTime) / 1000).toFixed(2);
+        if (options.taskName) {
+            console.warn(`[AI] ${options.taskName} failed (${durationSec}s): ${error.message}`);
+        }
 
         return {
             success: false,
@@ -172,7 +174,9 @@ ${prompt}
     }
 };
 
-
 module.exports = {
-    askOllama
+    askOllama,
+    normalizeAiResponse,
+    FORENX_SYSTEM_PROMPT,
+    RECOMMENDATION_SYSTEM_PROMPT
 };
