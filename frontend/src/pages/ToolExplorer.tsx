@@ -435,7 +435,7 @@ export const ToolExplorer: React.FC = () => {
             }
           `}
         >
-          dYOO ALL CATEGORIES
+          ALL CATEGORIES
         </button>
 
         {/* CATEGORY BUTTONS */}

@@ -44,6 +44,11 @@ const getSSLInfo = (domain) => {
             }
         );
 
+        socket.setTimeout(10000, () => {
+            socket.destroy();
+            reject(new Error("SSL connection timed out."));
+        });
+
         socket.on("error", (err) => {
             reject(err);
         });

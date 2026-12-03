@@ -4,7 +4,6 @@ const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 const morgan = require("morgan");
-const cookieParser = require("cookie-parser");
 const dns = require("dns");
 const adminRoutes = require("./routes/adminRoutes");
 const toolRoutes = require("./routes/toolRoutes");
@@ -45,7 +44,7 @@ app.use(
             if (allowedOrigins.includes(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
                 return callback(null, true);
             }
-            return callback(null, true);
+            return callback(new Error("Not allowed by CORS"));
         },
         credentials: true,
     })
@@ -53,7 +52,6 @@ app.use(
 
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
-app.use(cookieParser());
 app.use(morgan("dev"));
 
 // Routes

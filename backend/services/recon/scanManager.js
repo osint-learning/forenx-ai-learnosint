@@ -12,22 +12,25 @@ const { getMetadata } = require("./metadata/metadataService");
 const { getWhois } = require("./whois/whoisService");
 
 const fullScan = async (domain) => {
-
-    const domainInfo = await getDomainInfo(domain);
-
-    const websiteInfo = await getWebsiteInfo(domain);
-
-    const headerInfo = await getSecurityHeaders(domain);
-
-    const sslInfo = await getSSLInfo(domain);
-
-    const robotsInfo = await getRobotsInfo(domain);
-
-    const technologyInfo = await detectTechnology(domain);
-
-    const metadataInfo = await getMetadata(domain);
-
-    const whoisInfo = await getWhois(domain);
+    const [
+        domainInfo,
+        websiteInfo,
+        headerInfo,
+        sslInfo,
+        robotsInfo,
+        technologyInfo,
+        metadataInfo,
+        whoisInfo,
+    ] = await Promise.all([
+        getDomainInfo(domain),
+        getWebsiteInfo(domain),
+        getSecurityHeaders(domain),
+        getSSLInfo(domain),
+        getRobotsInfo(domain),
+        detectTechnology(domain),
+        getMetadata(domain),
+        getWhois(domain),
+    ]);
 
     return {
         domain: domainInfo,
@@ -37,9 +40,8 @@ const fullScan = async (domain) => {
         robots: robotsInfo,
         technology: technologyInfo,
         metadata: metadataInfo,
-        whois: whoisInfo
+        whois: whoisInfo,
     };
-
 };
 
 module.exports = {

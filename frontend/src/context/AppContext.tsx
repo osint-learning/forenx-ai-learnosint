@@ -1,7 +1,9 @@
-﻿import React, {
+import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from 'react';
 
@@ -162,26 +164,6 @@ export const AppProvider: React.FC<{
       const data =
         await OsintService.getTools();
 
-      console.log(
-        'Loaded tools:',
-        data
-      );
-
-      console.log(
-        'Total tools:',
-        data.length
-      );
-
-      console.log(
-        'First Tool:',
-        data[0]
-      );
-
-      console.log(
-        'First Tool ID:',
-        data[0]?.id
-      );
-
       setTools(data);
 
     } catch (error) {
@@ -205,35 +187,14 @@ export const AppProvider: React.FC<{
       sessionStorage.getItem('token') ||
       localStorage.getItem('token');
 
-
-    // --------------------------------------------------------
-    // No token
-    // --------------------------------------------------------
-
     if (!token) {
-
-      console.log(
-        'No login token found. User profile cannot be loaded.'
-      );
-
       return;
     }
-
-
-    // --------------------------------------------------------
-    // Get profile from backend
-    // --------------------------------------------------------
 
     try {
 
       const response =
         await OsintService.getMyProfile();
-
-      console.log(
-        'REAL USER PROFILE:',
-        response
-      );
-
 
       if (
         response?.success &&
@@ -326,12 +287,6 @@ export const AppProvider: React.FC<{
             labIds
           );
         }
-
-
-        console.log(
-          'Mapped REAL USER PROFILE:',
-          realProfile
-        );
       }
 
     } catch (error) {
@@ -362,7 +317,7 @@ export const AppProvider: React.FC<{
   // XP SYSTEM
   // ==========================================================
 
-  const addXp = (
+  const addXp = useCallback((
     amount: number
   ) => {
 
@@ -405,14 +360,14 @@ export const AppProvider: React.FC<{
         };
       }
     );
-  };
+  }, []);
 
 
   // ==========================================================
   // COMPLETE LAB
   // ==========================================================
 
-  const completeLab = (
+  const completeLab = useCallback((
     labId: string,
     xpReward: number
   ) => {
@@ -449,14 +404,14 @@ export const AppProvider: React.FC<{
     addXp(
       xpReward
     );
-  };
+  }, [completedLabIds, addXp]);
 
 
   // ==========================================================
   // AI MENTOR
   // ==========================================================
 
-  const sendAiMessage = async (
+  const sendAiMessage = useCallback(async (
     userText: string
   ) => {
 
@@ -501,53 +456,49 @@ export const AppProvider: React.FC<{
       };
       setAiMessages(prev => [...prev, errorMsg]);
     }
-  };
+  }, []);
 
 
   // ==========================================================
   // PROVIDER
   // ==========================================================
 
+  const contextValue = useMemo(
+    () => ({
+      tools,
+      selectedTool,
+      setSelectedTool,
+      activeCategory,
+      setActiveCategory,
+      userProfile,
+      addXp,
+      completedLabIds,
+      completeLab,
+      isAiMentorOpen,
+      setIsAiMentorOpen,
+      aiMessages,
+      sendAiMessage,
+      activeLab,
+      setActiveLab,
+    }),
+    [
+      tools,
+      selectedTool,
+      activeCategory,
+      userProfile,
+      addXp,
+      completedLabIds,
+      completeLab,
+      isAiMentorOpen,
+      aiMessages,
+      sendAiMessage,
+      activeLab,
+    ]
+  );
+
   return (
-
-    <AppContext.Provider
-      value={{
-
-        tools,
-
-        selectedTool,
-
-        setSelectedTool,
-
-        activeCategory,
-
-        setActiveCategory,
-
-        userProfile,
-
-        addXp,
-
-        completedLabIds,
-
-        completeLab,
-
-        isAiMentorOpen,
-
-        setIsAiMentorOpen,
-
-        aiMessages,
-
-        sendAiMessage,
-
-        activeLab,
-
-        setActiveLab,
-
-      }}
-    >
-
+    <AppContext.Provider value={contextValue}>
       {children}
-
     </AppContext.Provider>
   );
 };

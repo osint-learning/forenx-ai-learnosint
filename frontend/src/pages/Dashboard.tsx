@@ -73,13 +73,13 @@ export const Dashboard: React.FC = () => {
   const loadedUserRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!user || user?.role === 'admin') return;
+    if (!user || user.role === 'admin') return;
     const userKey = user.id || (user as any)._id || user.email;
     if (loadedUserRef.current === userKey) return;
     loadedUserRef.current = userKey;
     loadRecommendations();
     loadInvestigationReports();
-  }, [user?.id, (user as any)?._id, user?.email, user?.role]);
+  }, [user]);
 
   if (user?.role === 'admin') {
     return <Navigate to="/admin" replace />;

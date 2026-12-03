@@ -1,3 +1,19 @@
+const asyncHandler = require("express-async-handler");
+const mongoose = require("mongoose");
+const { getSecurityHeaders } = require("../services/recon/headerService");
+const { getSSLInfo } = require("../services/recon/sslService");
+const { getRobotsInfo } = require("../services/recon/robotsService");
+const { fullScan } = require("../services/recon/scanManager");
+const {
+    getDomainInfo,
+    getWebsiteInfo,
+} = require("../services/reconService");
+const practiceToolRegistry = require("../services/practiceToolRegistry");
+const {
+    checkDockerHealth,
+    checkDockerImage,
+} = require("../services/dockerToolService");
+const { getAllToolsStatus } = require("../services/toolRunner/toolRunner");
 
 const parseCommandTokens = (cmdStr) => {
     const tokens = [];
@@ -29,26 +45,21 @@ const parseCommandTokens = (cmdStr) => {
     return tokens;
 };
 
-﻿const asyncHandler = require("express-async-handler");
-const mongoose = require("mongoose");
-const { getSecurityHeaders } = require("../services/recon/headerService");
-const { getSSLInfo } = require("../services/recon/sslService");
-const { getRobotsInfo } = require("../services/recon/robotsService");
-const { fullScan } = require("../services/recon/scanManager");
-const { detectTechnology } = require("../services/recon/technology/technologyService");
-const { getMetadata } = require("../services/recon/metadata/metadataService");
-const { getWhois } = require("../services/recon/whois/whoisService");
-const {
-    getDomainInfo,
-    getWebsiteInfo,
-} = require("../services/reconService");
-const practiceToolRegistry = require("../services/practiceToolRegistry");
-const {
-    checkDockerHealth,
-    checkDockerImage,
-    executeDockerTool,
-} = require("../services/dockerToolService");
-const { getAllToolsStatus } = require("../services/toolRunner/toolRunner");
+const buildUtilityTerminalResponse = (command, practiceTool, labId, stdout, extraData = {}) => ({
+    success: true,
+    command,
+    target: "",
+    practiceTool: practiceTool || null,
+    labId: labId || null,
+    data: {
+        stdout,
+        stderr: "",
+        rawOutput: stdout,
+        exitCode: 0,
+        ...extraData,
+    },
+    timestamp: new Date().toISOString(),
+});
 
 const domainLookup = asyncHandler(async (req, res) => {
     const { domain } = req.body;
@@ -179,26 +190,12 @@ const terminalCommand = asyncHandler(async (req, res) => {
     const args = tokens.slice(1);
     const target = args.join(" ").trim();
 
-        // ----------------------------------------------------
+    // ----------------------------------------------------
     // UTILITY COMMANDS: SYSINFO, HELP & CLEAR (ALLOWED IN EVERY LAB)
     // ----------------------------------------------------
     if (action === "sysinfo") {
         const sysinfoText = `ForenX AI OSINT Practice Terminal\nEnvironment: ${practiceTool ? `${practiceTool.toUpperCase()} Practice Lab` : 'Independent Reconnaissance'}\nTarget: ${target || 'example.com'}\nType "help" to view available commands.`;
-        return res.json({
-            success: true,
-            command: "sysinfo",
-            target: "",
-            practiceTool: practiceTool || null,
-            labId: labId || null,
-            data: {
-                stdout: sysinfoText,
-                stderr: "",
-                rawOutput: sysinfoText,
-                exitCode: 0,
-                isHelp: true,
-            },
-            timestamp: new Date().toISOString(),
-        });
+        return res.json(buildUtilityTerminalResponse("sysinfo", practiceTool, labId, sysinfoText, { isHelp: true }));
     }
 
     if (action === "help") {
@@ -214,39 +211,11 @@ const terminalCommand = asyncHandler(async (req, res) => {
             helpText = `AVAILABLE COMMANDS:\nType "help" in the terminal for the full list of OSINT commands.\n\nUTILITY COMMANDS:\n  help      - Show available commands\n  clear     - Clear terminal output\n  sysinfo   - Show terminal environment information`;
         }
 
-        return res.json({
-            success: true,
-            command: "help",
-            target: "",
-            practiceTool: practiceTool || null,
-            labId: labId || null,
-            data: {
-                stdout: helpText,
-                stderr: "",
-                rawOutput: helpText,
-                exitCode: 0,
-                isHelp: true,
-            },
-            timestamp: new Date().toISOString(),
-        });
+        return res.json(buildUtilityTerminalResponse("help", practiceTool, labId, helpText, { isHelp: true }));
     }
 
     if (action === "clear") {
-        return res.json({
-            success: true,
-            command: "clear",
-            target: "",
-            practiceTool: practiceTool || null,
-            labId: labId || null,
-            data: {
-                stdout: "",
-                stderr: "",
-                rawOutput: "",
-                exitCode: 0,
-                clear: true,
-            },
-            timestamp: new Date().toISOString(),
-        });
+        return res.json(buildUtilityTerminalResponse("clear", practiceTool, labId, "", { clear: true }));
     }
 
     const allowedCommands = [

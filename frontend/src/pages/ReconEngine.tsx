@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Radar, Search, Send, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 
@@ -30,21 +30,44 @@ export const ReconEngine: React.FC = () => {
     message: string;
   } | null>(null);
 
+  const scanIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const scanTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearScanTimers = () => {
+    if (scanIntervalRef.current) {
+      clearInterval(scanIntervalRef.current);
+      scanIntervalRef.current = null;
+    }
+    if (scanTimeoutRef.current) {
+      clearTimeout(scanTimeoutRef.current);
+      scanTimeoutRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => clearScanTimers();
+  }, []);
+
   const handleScan = async (e: React.FormEvent) => {
     e.preventDefault();
 
     const currentTarget = targetInput.trim();
     if (!currentTarget) return;
 
+    clearScanTimers();
+
     try {
       setIsScanning(true);
       setScanProgress(10);
       setInvestigateStatus(null);
 
-      const interval = setInterval(() => {
+      scanIntervalRef.current = setInterval(() => {
         setScanProgress((prev) => {
           if (prev >= 90) {
-            clearInterval(interval);
+            if (scanIntervalRef.current) {
+              clearInterval(scanIntervalRef.current);
+              scanIntervalRef.current = null;
+            }
             return 90;
           }
 
@@ -54,14 +77,15 @@ export const ReconEngine: React.FC = () => {
 
       const result = await OsintService.executeReconScan(currentTarget);
 
-      setTimeout(() => {
-        clearInterval(interval);
+      scanTimeoutRef.current = setTimeout(() => {
+        clearScanTimers();
         setScanProgress(100);
         setScanResult(result);
         setScannedTarget(currentTarget);
         setIsScanning(false);
       }, 500);
     } catch (err: any) {
+      clearScanTimers();
       console.error(err);
       alert(err.message || "Recon scan failed.");
       setIsScanning(false);
@@ -651,22 +675,16 @@ export const ReconEngine: React.FC = () => {
 
                             {value.length > 0 ? (
 
-                              value.map((item: any, i: number) => {
-
-                                console.log(item);
-
-                                return (
-                                  <Badge key={i} variant="purple">
-                                    {typeof item === "object"
-                                      ? item.name ||
-                                        item.category ||
-                                        item.detectedBy ||
-                                        JSON.stringify(item)
-                                      : item}
-                                  </Badge>
-                                );
-
-                              })
+                              value.map((item: any, i: number) => (
+                                <Badge key={i} variant="purple">
+                                  {typeof item === "object"
+                                    ? item.name ||
+                                      item.category ||
+                                      item.detectedBy ||
+                                      JSON.stringify(item)
+                                    : item}
+                                </Badge>
+                              ))
 
                             ) : (
 

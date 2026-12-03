@@ -4,7 +4,6 @@ interface GlowButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> 
   children: React.ReactNode;
   className?: string;
   variant?: 'green' | 'cyan' | 'primary' | 'ghost' | 'secondary';
-  glow?: boolean;
   isLoading?: boolean;
   icon?: React.ReactNode;
 }
@@ -13,7 +12,6 @@ export function GlowButton({
   children,
   className = '',
   variant = 'green',
-  glow = true,
   isLoading = false,
   icon,
   ...props

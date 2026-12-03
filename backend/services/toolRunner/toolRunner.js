@@ -10,7 +10,6 @@
 
 const { spawn, execSync } = require("child_process");
 const toolDefinitions = require("./toolDefinitions");
-const { validateInput } = require("./commandValidator");
 
 const DOCKER_IMAGE = process.env.OSINT_TOOLS_DOCKER_IMAGE || "forenxai-osint-tools:latest";
 const MAX_OUTPUT_BYTES = 512 * 1024; // 512 KB
@@ -18,6 +17,7 @@ const MAX_OUTPUT_BYTES = 512 * 1024; // 512 KB
 let dockerAvailableCache = null;
 let dockerImageAvailableCache = null;
 let lastDockerCheck = 0;
+let lastDockerImageCheck = 0;
 
 /**
  * Check if Docker daemon is available and accessible
@@ -44,6 +44,10 @@ const isDockerAvailable = () => {
  */
 const isDockerImageAvailable = () => {
     if (!isDockerAvailable()) return false;
+    const now = Date.now();
+    if (dockerImageAvailableCache !== null && now - lastDockerImageCheck < 30000) {
+        return dockerImageAvailableCache;
+    }
     try {
         const out = execSync(`docker images -q ${DOCKER_IMAGE}`, {
             encoding: "utf8",
@@ -53,6 +57,7 @@ const isDockerImageAvailable = () => {
     } catch (e) {
         dockerImageAvailableCache = false;
     }
+    lastDockerImageCheck = now;
     return dockerImageAvailableCache;
 };
 

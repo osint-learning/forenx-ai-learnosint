@@ -8,16 +8,13 @@ const {
   createTool,
   updateTool,
   deleteTool,
+  getToolProgress,
 } = require("../controllers/toolController");
 
 const { protect, adminOnly } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
-
-const {
-  getToolProgress,
-} = require("../controllers/toolController");
 // ---------- Public Routes ----------
 
 // Get all tools
@@ -35,7 +32,6 @@ router.get("/progress", protect, getToolProgress);
 // Get tool by ID
 router.get("/:id", getToolById);
 
-router.get("/progress", protect, getToolProgress);
 // ---------- Admin Routes ----------
 
 // Create tool

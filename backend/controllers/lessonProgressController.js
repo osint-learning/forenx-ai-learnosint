@@ -10,18 +10,17 @@ const LessonProgress = require("../models/LessonProgress");
 const checkLessonCompleted = asyncHandler(async (req, res) => {
   const lessonId = req.params.lessonId;
 
-  // 1. Check LessonProgress collection
-  const progress = await LessonProgress.findOne({
-    user: req.user._id,
-    lesson: lessonId,
-    completed: true,
-  });
-
-  // 2. Check User.completedLessons array as fallback
-  const user = await User.findOne({
-    _id: req.user._id,
-    completedLessons: lessonId,
-  });
+  const [progress, user] = await Promise.all([
+    LessonProgress.findOne({
+      user: req.user._id,
+      lesson: lessonId,
+      completed: true,
+    }),
+    User.findOne({
+      _id: req.user._id,
+      completedLessons: lessonId,
+    }).select("_id"),
+  ]);
 
   const isCompleted = Boolean(progress || user);
 
@@ -37,12 +36,13 @@ const checkLessonCompleted = asyncHandler(async (req, res) => {
 // GET /api/lesson-progress/user/all
 // =====================================
 const getUserAllCompletedLessons = asyncHandler(async (req, res) => {
-  const progressRecords = await LessonProgress.find({
-    user: req.user._id,
-    completed: true,
-  }).select("lesson tool completedAt");
-
-  const user = await User.findById(req.user._id).select("completedLessons");
+  const [progressRecords, user] = await Promise.all([
+    LessonProgress.find({
+      user: req.user._id,
+      completed: true,
+    }).select("lesson tool completedAt"),
+    User.findById(req.user._id).select("completedLessons"),
+  ]);
 
   const lessonIdSet = new Set();
 

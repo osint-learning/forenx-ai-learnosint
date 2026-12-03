@@ -1294,9 +1294,10 @@ const generateAIQuiz = asyncHandler(async (req, res) => {
         });
     }
 
+    const escapedTool = tool.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const toolData = await Tool.findOne({
         name: {
-            $regex: `^${tool.trim()}$`,
+            $regex: `^${escapedTool}$`,
             $options: "i",
         },
     })
@@ -1550,9 +1551,10 @@ const evaluateAIQuiz = asyncHandler(async (req, res) => {
     |--------------------------------------------------------------------------
     */
 
+    const escapedTool = tool.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const toolData = await Tool.findOne({
         name: {
-            $regex: `^${tool.trim()}$`,
+            $regex: `^${escapedTool}$`,
             $options: "i",
         },
     })
@@ -1910,8 +1912,9 @@ const evaluateAILab = asyncHandler(async (req, res) => {
     // ======================================================
     let toolData = null;
     try {
+        const escapedLabTool = String(lab.tool || "").trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         toolData = await Tool.findOne({
-            name: { $regex: new RegExp("^" + lab.tool + "$", "i") },
+            name: { $regex: new RegExp(`^${escapedLabTool}$`, "i") },
         })
             .select("name commands syntax")
             .lean();

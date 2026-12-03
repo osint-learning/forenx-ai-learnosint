@@ -77,7 +77,17 @@ const getToolsByCategory = async (req, res) => {
 // ==============================
 const searchTools = async (req, res) => {
   try {
-    const keyword = req.query.q;
+    const rawKeyword = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    if (!rawKeyword) {
+      const tools = await Tool.find().sort({ name: 1 });
+      return res.status(200).json({
+        success: true,
+        count: tools.length,
+        data: tools,
+      });
+    }
+
+    const keyword = rawKeyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
     const tools = await Tool.find({
       $or: [
@@ -187,34 +197,48 @@ const Lesson = require("../models/Lesson");
 const LessonProgress = require("../models/LessonProgress");
 
 const getToolProgress = async (req, res) => {
-  const tools = await Tool.find();
+  try {
+    const [tools, lessonCounts, completedCounts] = await Promise.all([
+      Tool.find().select("name").lean(),
+      Lesson.aggregate([
+        { $group: { _id: "$tool", count: { $sum: 1 } } },
+      ]),
+      LessonProgress.aggregate([
+        { $match: { user: req.user._id, completed: true } },
+        { $group: { _id: "$tool", count: { $sum: 1 } } },
+      ]),
+    ]);
 
-  const result = [];
+    const totalMap = new Map(
+      lessonCounts.filter((x) => x._id).map((x) => [x._id.toString(), x.count])
+    );
+    const completedMap = new Map(
+      completedCounts.filter((x) => x._id).map((x) => [x._id.toString(), x.count])
+    );
 
-  for (const tool of tools) {
-    const totalLessons = await Lesson.countDocuments({
-      tool: tool._id,
+    const result = tools.map((tool) => {
+      const id = tool._id.toString();
+      const totalLessons = totalMap.get(id) || 0;
+      const completedLessons = completedMap.get(id) || 0;
+      return {
+        toolId: tool._id,
+        toolName: tool.name,
+        totalLessons,
+        completedLessons,
+        progress:
+          totalLessons === 0
+            ? 0
+            : Math.round((completedLessons / totalLessons) * 100),
+      };
     });
 
-    const completedLessons = await LessonProgress.countDocuments({
-      tool: tool._id,
-      user: req.user._id,
-      completed: true,
-    });
-
-    result.push({
-      toolId: tool._id,
-      toolName: tool.name,
-      totalLessons,
-      completedLessons,
-      progress:
-        totalLessons === 0
-          ? 0
-          : Math.round((completedLessons / totalLessons) * 100),
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message,
     });
   }
-
-  res.json(result);
 };
 
 module.exports = {
@@ -226,4 +250,4 @@ module.exports = {
   updateTool,
   deleteTool,
   getToolProgress,
-};1000
+};

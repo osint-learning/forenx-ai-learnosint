@@ -844,10 +844,10 @@ const completeCommandObjective = asyncHandler(async (req, res) => {
     }
 
     const reqCmd = String(lab.requiredCommand || '').trim().toLowerCase();
-    const reqTokens = reqCmd.split(/s+/);
+    const reqTokens = reqCmd.split(/\s+/);
     const reqTool = reqTokens[0] || '';
     const labTool = String(lab.tool || '').trim().toLowerCase();
-    const cmdTokens = cleanCmd.split(/s+/);
+    const cmdTokens = cleanCmd.split(/\s+/);
     const cmdTool = cmdTokens[0] || '';
 
     // Generic match logic for any tool / requiredCommand

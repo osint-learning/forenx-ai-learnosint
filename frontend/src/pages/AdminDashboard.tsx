@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { OsintService } from '../services/api';
@@ -26,15 +26,7 @@ export const AdminDashboard: React.FC = () => {
   const [error, setError] = useState('');
   const [isMobileOpen, setIsMobileOpen] = useState(false);
 
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-
-  if (user.role !== 'admin') {
-    return <Navigate to="/dashboard" replace />;
-  }
-
-  const loadOverview = async () => {
+  const loadOverview = useCallback(async () => {
     try {
       setLoading(true);
       setError('');
@@ -46,11 +38,20 @@ export const AdminDashboard: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
+    if (!user || user.role !== 'admin') return;
     loadOverview();
-  }, []);
+  }, [user, loadOverview]);
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (user.role !== 'admin') {
+    return <Navigate to="/dashboard" replace />;
+  }
 
   return (
     <div className="min-h-screen bg-[#030504] text-slate-100 flex flex-col">

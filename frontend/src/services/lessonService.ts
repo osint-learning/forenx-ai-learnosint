@@ -1,8 +1,4 @@
-import axios from "axios";
-
-const API = axios.create({
-  baseURL: "http://localhost:5000/api",
-});
+import { apiClient as API } from "./api";
 
 export const getAllLessons = async () => {
   const { data } = await API.get("/lessons");

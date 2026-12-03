@@ -63,7 +63,7 @@ export const AuthProvider = ({
         const res = await AuthService.getProfile(token);
 
         setUser(res.user);
-      } catch (err) {
+      } catch {
         AuthService.logout();
         setToken(null);
         setUser(null);

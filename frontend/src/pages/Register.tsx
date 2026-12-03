@@ -8,7 +8,6 @@ export function Register() {
   const navigate = useNavigate();
 
   const handleSuccess = () => {
-    console.log('Registration handshake complete. Redirecting to login...');
     setTimeout(() => {
       navigate('/login');
     }, 1500);

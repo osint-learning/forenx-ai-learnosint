@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useApp } from '../context/AppContext';
 import { OsintService } from "../services/api";
 import type { PracticeLab, AiLabEvaluationResponse } from '../types';
@@ -53,7 +53,7 @@ export const PracticeLabs: React.FC = () => {
   // --------------------------------------------------
   // LAB MATCHING LOGIC
   // --------------------------------------------------
-  const selectTargetLab = (allLabs: PracticeLab[]) => {
+  const selectTargetLab = useCallback((allLabs: PracticeLab[]) => {
     if (!allLabs || allLabs.length === 0) {
       setActiveLab(null);
       setObjectivesState([]);
@@ -111,12 +111,12 @@ export const PracticeLabs: React.FC = () => {
     setAiEvaluationResult(null);
     setAiEvaluationError(null);
     setActiveLeftTab('brief');
-  };
+  }, [selectedLabId, selectedToolId, selectedToolName, completedLabIds]);
 
   // --------------------------------------------------
   // LOAD LABS FROM BACKEND
   // --------------------------------------------------
-  const loadLabs = async () => {
+  const loadLabs = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
@@ -130,18 +130,18 @@ export const PracticeLabs: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectTargetLab]);
 
   useEffect(() => {
     loadLabs();
-  }, []);
+  }, [loadLabs]);
 
   // When searchParams change while labs are already loaded
   useEffect(() => {
     if (labs.length > 0) {
       selectTargetLab(labs);
     }
-  }, [selectedToolName, selectedToolId, selectedLabId]);
+  }, [labs, selectTargetLab]);
 
   // --------------------------------------------------
   // HANDLE LAB SELECTION
@@ -301,7 +301,7 @@ export const PracticeLabs: React.FC = () => {
               spread: 60,
               origin: { y: 0.6 }
             });
-          } catch (e) {
+          } catch {
             // Ignore confetti errors
           }
         }

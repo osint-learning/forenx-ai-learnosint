@@ -62,7 +62,7 @@ export const ReconnaissanceResultsViewer: React.FC<ReconnaissanceResultsViewerPr
     if (isTechRelevant) setExpandedSections(prev => ({ ...prev, tech: true }));
     if (isSslRelevant) setExpandedSections(prev => ({ ...prev, ssl: true }));
     if (isWhoisRelevant) setExpandedSections(prev => ({ ...prev, whois: true }));
-  }, [activeFinding?.id, activeFinding?.category]);
+  }, [isHeadersRelevant, isDnsRelevant, isRobotsRelevant, isTechRelevant, isSslRelevant, isWhoisRelevant]);
 
   const toggleSection = (key: string) => {
     setExpandedSections(prev => ({ ...prev, [key]: !prev[key] }));

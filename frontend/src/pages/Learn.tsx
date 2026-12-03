@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { GlassCard } from "../components/ui/GlassCard";
 import { GlowButton } from "../components/ui/GlowButton";
@@ -44,18 +44,7 @@ export const Learn: React.FC = () => {
     new Set()
   );
 
-  useEffect(() => {
-    loadLessons();
-  }, [token]);
-
-  // Synchronize when URL tool query parameter changes
-  useEffect(() => {
-    if (requestedTool) {
-      setActiveToolFilter(requestedTool);
-    }
-  }, [requestedTool]);
-
-  const loadLessons = async () => {
+  const loadLessons = useCallback(async () => {
     try {
       setLoading(true);
       const res = await LessonService.getAllLessons();
@@ -79,7 +68,18 @@ export const Learn: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
+
+  useEffect(() => {
+    loadLessons();
+  }, [loadLessons]);
+
+  // Synchronize when URL tool query parameter changes
+  useEffect(() => {
+    if (requestedTool) {
+      setActiveToolFilter(requestedTool);
+    }
+  }, [requestedTool]);
 
   // Group lessons by Category and then by Tool
   const { categorizedData, availableCategories, totalLessonCount, totalToolCount } =

@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useApp } from '../context/AppContext';
@@ -41,7 +41,7 @@ export const Profile: React.FC = () => {
   // ---------------------------------------------------------
   // FETCH REAL DATABASE PROFILE ON MOUNT
   // ---------------------------------------------------------
-  const fetchUserProfile = async () => {
+  const fetchUserProfile = useCallback(async () => {
     try {
       setLoading(true);
       setError('');
@@ -89,11 +89,11 @@ export const Profile: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [authUser, contextProfile]);
 
   useEffect(() => {
     fetchUserProfile();
-  }, []);
+  }, [fetchUserProfile]);
 
   // Update when contextProfile changes (e.g. after lab completion)
   useEffect(() => {

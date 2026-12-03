@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { GlassCard } from '../components/ui/GlassCard';
 import { GlowButton } from '../components/ui/GlowButton';
@@ -85,7 +85,7 @@ export const InvestigationWorkspace: React.FC = () => {
   // --------------------------------------------------------------------------
   // LOAD INVESTIGATION (PAGE LOAD & PERSISTENCE RESTORATION)
   // --------------------------------------------------------------------------
-  const loadInvestigation = async () => {
+  const loadInvestigation = useCallback(async () => {
     if (!id) return;
     try {
       setLoading(true);
@@ -127,11 +127,11 @@ export const InvestigationWorkspace: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
     loadInvestigation();
-  }, [id]);
+  }, [loadInvestigation]);
 
   // --------------------------------------------------------------------------
   // SUBMIT STUDENT ANSWER (RECON FINDING QUESTION)

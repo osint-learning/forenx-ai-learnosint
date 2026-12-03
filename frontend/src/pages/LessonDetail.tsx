@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { GlassCard } from "../components/ui/GlassCard";
 import { GlowButton } from "../components/ui/GlowButton";
@@ -44,12 +44,7 @@ export const LessonDetail: React.FC = () => {
     window.scrollTo(0, 0);
   }, [id]);
 
-  useEffect(() => {
-    if (!id) return;
-    loadLessonData(id);
-  }, [id, token]);
-
-  const loadLessonData = async (lessonId: string) => {
+  const loadLessonData = useCallback(async (lessonId: string) => {
     try {
       setLoading(true);
       setError(null);
@@ -115,7 +110,12 @@ export const LessonDetail: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
+
+  useEffect(() => {
+    if (!id) return;
+    loadLessonData(id);
+  }, [id, loadLessonData]);
 
   const handleMarkComplete = async () => {
     if (!lesson) return;
