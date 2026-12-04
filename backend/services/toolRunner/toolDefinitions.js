@@ -354,11 +354,12 @@ const toolDefinitions = {
     duckduckgo: {
         id: "duckduckgo",
         name: "DuckDuckGo",
-        command: "duckduckgo",
-        executionType: "web",
+        command: "ddgr",
+        executable: "ddgr",
+        executionType: "container",
         category: "Search Investigation",
         targetType: "dork",
-        description: "Instant answer and privacy search discovery",
+        description: "DuckDuckGo command-line search utility (ddgr)",
     },
     brave: {
         id: "brave",

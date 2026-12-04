@@ -1464,9 +1464,9 @@ function recommendToolsForFindings(findings = [], target = 'target.com') {
             tool: 'exiftool',
             toolName: 'exiftool',
             category: 'File & Media Metadata',
-            command: `exiftool https://${target}/sample.pdf`,
+            command: `exiftool uploads/sample.jpg`,
             practiceToolKey: 'exiftool',
-            rationale: `Extract hidden author names, software versions, and creation timestamps from discovered assets.`,
+            rationale: `Extract hidden author names, software versions, and EXIF/GPS metadata from local uploaded files.`,
             priority: 'High',
         });
         recs.push({

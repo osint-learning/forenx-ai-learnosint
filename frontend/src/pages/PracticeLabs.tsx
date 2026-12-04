@@ -196,7 +196,24 @@ export const PracticeLabs: React.FC = () => {
     }
 
     const outputData = response.data;
-    if (outputData.error || (outputData.exitCode !== undefined && outputData.exitCode !== 0)) {
+    const rawOutText = String(outputData.stdout || outputData.rawOutput || outputData.output || '').trim();
+    const rawErrText = String(outputData.stderr || '').trim();
+    if (
+      outputData.success === false ||
+      outputData.error ||
+      (outputData.exitCode !== undefined && outputData.exitCode !== 0) ||
+      /HTTP Error 202/i.test(rawErrText)
+    ) {
+      return;
+    }
+
+    const isPlaceholderOutput = /^no results\.?$/i.test(rawOutText) || rawOutText === '[]';
+    const hasActualOutput = Boolean(
+      (!isPlaceholderOutput && rawOutText.length > 0) ||
+      (Array.isArray(outputData.results) && outputData.results.length > 0)
+    );
+
+    if (!hasActualOutput) {
       return;
     }
 

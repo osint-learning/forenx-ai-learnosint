@@ -52,7 +52,7 @@ const dnsdumpsterLessons = [
       "Understand return codes and error messages to rapidly resolve network firewall blocks and permission errors.",
       "Practice redirecting terminal streams to flat files to establish disciplined evidence preservation habits."
     ],
-    "example": "Installation & Verification:\ndnsdumpster --help\n\nExpected Verification Output:\nUsage: dnsdumpster [OPTIONS] <TARGET>",
+    "example": "Web & API Verification:\ncurl -s \"https://api.hackertarget.com/dnslookup/?q=example.com\"\n\nExpected Output:\nDNS records for example.com (or use https://dnsdumpster.com in your browser)",
     "estimatedTime": 30,
     "order": 2,
     "difficulty": "Beginner",
@@ -79,7 +79,7 @@ const dnsdumpsterLessons = [
       "Implement query rate-limiting and connection retry policies to manage defensive throttling.",
       "Recognize protocol truncation and error codes to prevent false negative conclusions."
     ],
-    "example": "Operational Command Reference:\ndnsdumpster -d example.com --json\n\nExpected Parsed Output:\n{\"target\": \"example.com\", \"status\": \"resolved\", \"records\": [...]}",
+    "example": "Operational API Reference:\ncurl -s \"https://api.hackertarget.com/hostsearch/?q=example.com\"\n\nExpected Parsed Output:\nexample.com,93.184.216.34",
     "estimatedTime": 35,
     "order": 3,
     "difficulty": "Beginner",

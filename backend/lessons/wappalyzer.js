@@ -79,7 +79,7 @@ const wappalyzerLessons = [
       "Implement query rate-limiting and connection retry policies to manage defensive throttling.",
       "Recognize protocol truncation and error codes to prevent false negative conclusions."
     ],
-    "example": "Operational Command Reference:\nwappalyzer -d example.com --json\n\nExpected Parsed Output:\n{\"target\": \"example.com\", \"status\": \"resolved\", \"records\": [...]}",
+    "example": "Operational Usage Reference:\n# Browser Extension: Open Wappalyzer icon on https://example.com\n# Or inspect HTTP headers with curl:\ncurl -sI https://example.com",
     "estimatedTime": 35,
     "order": 3,
     "difficulty": "Beginner",
@@ -107,7 +107,7 @@ const wappalyzerLessons = [
       "Maintain chronological timelines to identify infrastructure transitions and campaign launch dates.",
       "Integrate command-line utilities into automated shell scripts for scalable data collection."
     ],
-    "example": "Advanced Multi-Target Pipeline:\ncat targets.txt | wappalyzer -silent | jq -r '.asset' > verified.txt\n\nExpected Filtered Stream:\napi.internal.target.com\nstaging.auth.target.com\nvpn-west.target.com",
+    "example": "Cross-Tool Technology Verification:\nwhatweb -v https://example.com\n\nExpected Output:\nSummary of detected web server, frameworks, and HTTP headers.",
     "estimatedTime": 40,
     "order": 4,
     "difficulty": "Intermediate",

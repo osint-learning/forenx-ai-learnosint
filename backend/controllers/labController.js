@@ -869,6 +869,26 @@ const completeCommandObjective = asyncHandler(async (req, res) => {
         });
     }
 
+    // Reject failed executions, upstream rejections (e.g. DuckDuckGo HTTP 202), or empty/placeholder output
+    const outObj = output && typeof output === 'object' ? output : {};
+    const outText = String(outObj.stdout || outObj.rawOutput || outObj.output || '').trim();
+    const errText = String(outObj.stderr || '').trim();
+    const hasFailedOutput =
+        outObj.success === false ||
+        Boolean(outObj.error) ||
+        (typeof outObj.exitCode === 'number' && outObj.exitCode !== 0) ||
+        /HTTP Error 202/i.test(errText) ||
+        !outText ||
+        /^no results\.?$/i.test(outText) ||
+        outText === '[]';
+
+    if (hasFailedOutput && !(Array.isArray(outObj.results) && outObj.results.length > 0)) {
+        return res.status(400).json({
+            success: false,
+            message: outObj.error || 'Command did not produce valid tool output to complete the objective.'
+        });
+    }
+
     // Find or create progress record
     let progress = await LabProgress.findOne({
         user: req.user._id,

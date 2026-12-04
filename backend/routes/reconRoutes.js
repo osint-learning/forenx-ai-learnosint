@@ -1,4 +1,4 @@
-﻿const express = require("express");
+const express = require("express");
 
 const router = express.Router();
 
@@ -11,6 +11,7 @@ const {
     fullReconScan,
     terminalCommand,
     getPracticeToolsStatus,
+    getToolRegistry,
 } = require("../controllers/reconController");
 const {
     protect,
@@ -30,5 +31,6 @@ router.post("/whois", protect, whoisScan);
 router.post("/fullscan", protect, fullReconScan);
 router.post("/terminal", protect, terminalCommand);
 router.get("/tools/status", protect, getPracticeToolsStatus);
+router.get("/tools/registry", protect, getToolRegistry);
 
 module.exports = router;

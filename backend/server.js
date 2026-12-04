@@ -1,10 +1,12 @@
 require("dotenv").config();
 
+const http = require("http");
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 const morgan = require("morgan");
 const dns = require("dns");
+const { attachTerminalWebSocketServer } = require("./services/terminal/terminalWsServer");
 const adminRoutes = require("./routes/adminRoutes");
 const toolRoutes = require("./routes/toolRoutes");
 const lessonRoutes = require("./routes/lessonRoutes");
@@ -86,7 +88,10 @@ app.use((req, res) => {
 
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
+const server = http.createServer(app);
+attachTerminalWebSocketServer(server);
+
+server.listen(PORT, () => {
     console.log("=================================");
     console.log(`🚀 Server Running on Port ${PORT}`);
     console.log(`🌐 http://localhost:${PORT}`);

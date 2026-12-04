@@ -13,16 +13,16 @@ const quizQuestions = [
     "order": 1
   },
   {
-    "question": "Why is the absence of search personalization beneficial during OSINT investigations?",
+    "question": "Which command searches DuckDuckGo from the Linux terminal?",
     "options": [
-      "It ensures unbiased, neutral search results that are consistent and uninfluenced by previous browser activity",
-      "It guarantees that every search result is 100% verified by law enforcement",
-      "It prevents web servers from knowing their pages are being indexed",
-      "It bypasses all corporate proxy authentication requirements"
+      "ddgr example.com",
+      "duckduckgo example.com",
+      "ddg-search --cli example.com",
+      "search-ddg -q example.com"
     ],
     "correctAnswerIndex": 0,
-    "explanation": "Without algorithmic personalization or filter bubbles, investigators receive objective, consistent results across investigations.",
-    "difficulty": "Intermediate",
+    "explanation": "The official command-line utility for DuckDuckGo is `ddgr` (e.g., `ddgr example.com` or `ddgr -n 5 example.com`). `duckduckgo` is not a standard Linux OSINT binary.",
+    "difficulty": "Beginner",
     "order": 2
   },
   {

@@ -107,7 +107,23 @@ New Search
     ↓
 Additional Source</code></pre>
 
-      <h2>10. Beginner Exercise</h2>
+      <h2>10. Command-Line Search with ddgr</h2>
+
+      <p>To search DuckDuckGo directly from a Linux terminal, investigators use the official <strong>ddgr</strong> CLI utility (not a binary named <code>duckduckgo</code>):</p>
+
+      <pre><code># Install ddgr
+pip install ddgr
+
+# Basic search
+ddgr example.com
+
+# Limit to 5 results
+ddgr -n 5 example.com
+
+# Output structured JSON
+ddgr --json example.com</code></pre>
+
+      <h2>11. Beginner Exercise</h2>
 
       <p>Create a fictional organization named <strong>Northstar Intelligence Labs</strong>. Search for its name using DuckDuckGo. Perform at least five progressively specific searches and record the query, useful result, source, and possible pivot.</p>
 

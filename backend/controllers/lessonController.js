@@ -10,8 +10,10 @@ const Lesson = require("../models/Lesson");
 const getAllLessons = asyncHandler(async (req, res) => {
 
     const lessons = await Lesson.find()
+        .select("title shortDescription lessonNumber difficulty estimatedTime tool")
         .populate("tool", "name category difficulty icon shortDescription")
-        .sort({ lessonNumber: 1 });
+        .sort({ lessonNumber: 1 })
+        .lean();
 
     res.json({
         success: true,

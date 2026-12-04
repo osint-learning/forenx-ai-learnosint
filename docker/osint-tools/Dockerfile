@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # ForenX AI LearnOSINT - Unified OSINT Tools Container
 # ==============================================================================
 # Controlled execution environment for Practice Labs & OSINT Terminal.
@@ -101,7 +101,9 @@ RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
         dnsrecon \
         fierce \
         holehe \
-        maigret
+        maigret \
+        ddgr && \
+    python3 -c "p='/opt/osint-venv/lib/python3.12/site-packages/ddgr.py'; s=open(p).read().replace('columns = 0', \"columns = int(os.environ.get('COLUMNS', 80))\"); open(p,'w').write(s)"
 
 
 # ==============================================================================

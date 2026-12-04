@@ -34,7 +34,7 @@ const ALLOWED_TOOLS = {
     },
     assetfinder: {
         binary: "assetfinder",
-        defaultTimeoutMs: 25000,
+        defaultTimeoutMs: 45000,
         description: "Subdomain and asset discovery tool",
     },
     nmap: {
@@ -60,7 +60,12 @@ const ALLOWED_TOOLS = {
     whatweb: {
         binary: "whatweb",
         defaultTimeoutMs: 25000,
-        description: "Web technology profiling scanner",
+        description: "Web application technology fingerprinter",
+    },
+    ddgr: {
+        binary: "ddgr",
+        defaultTimeoutMs: 20000,
+        description: "DuckDuckGo CLI search utility",
     },
     sherlock: {
         binary: "sherlock",
@@ -238,6 +243,9 @@ const executeDockerTool = (toolOrOptions, argsParam = [], targetParam = "", opti
         let timeoutMs = null;
         let dockerImage = DOCKER_IMAGE;
         let network = "host";
+        let onStdout = null;
+        let onStderr = null;
+        let signal = null;
 
         if (typeof toolOrOptions === "object" && toolOrOptions !== null) {
             toolName = toolOrOptions.tool || "";
@@ -246,6 +254,9 @@ const executeDockerTool = (toolOrOptions, argsParam = [], targetParam = "", opti
             timeoutMs = toolOrOptions.timeoutMs || null;
             dockerImage = toolOrOptions.dockerImage || DOCKER_IMAGE;
             network = toolOrOptions.network || "host";
+            onStdout = typeof toolOrOptions.onStdout === "function" ? toolOrOptions.onStdout : null;
+            onStderr = typeof toolOrOptions.onStderr === "function" ? toolOrOptions.onStderr : null;
+            signal = toolOrOptions.signal || null;
         } else {
             toolName = toolOrOptions || "";
             rawArgs = argsParam || [];
@@ -253,6 +264,9 @@ const executeDockerTool = (toolOrOptions, argsParam = [], targetParam = "", opti
             timeoutMs = optionsParam.timeoutMs || null;
             dockerImage = optionsParam.dockerImage || DOCKER_IMAGE;
             network = optionsParam.network || "host";
+            onStdout = typeof optionsParam.onStdout === "function" ? optionsParam.onStdout : null;
+            onStderr = typeof optionsParam.onStderr === "function" ? optionsParam.onStderr : null;
+            signal = optionsParam.signal || null;
         }
 
         const normalizedTool = String(toolName || "").trim().toLowerCase();
@@ -283,13 +297,24 @@ const executeDockerTool = (toolOrOptions, argsParam = [], targetParam = "", opti
             cleanArgs = sanitizeArgs(target);
         }
 
+        // Ensure ddgr always runs non-interactively unless user asked for help/version
+        if (
+            binary === "ddgr" &&
+            !cleanArgs.some((a) => ["--noprompt", "--np", "-x", "--help", "-h", "--version", "-v"].includes(a))
+        ) {
+            cleanArgs = ["--noprompt", ...cleanArgs];
+        }
+
         // 3. Construct Docker argument array safely
         const dockerArgs = [
             "run",
             "--rm",
             "--network", network,
+            "-e", "COLUMNS=100",
             "--memory", "512m",
             "--cpus", "1.5",
+            "--pids-limit", "128",
+            "--cap-drop=ALL",
             "--security-opt=no-new-privileges",
             dockerImage,
             binary,
@@ -301,6 +326,7 @@ const executeDockerTool = (toolOrOptions, argsParam = [], targetParam = "", opti
         let stderr = "";
         let byteCount = 0;
         let isTimedOut = false;
+        let isCancelled = false;
 
         // 4. Spawn Docker process directly with shell: false
         const child = spawn("docker", dockerArgs, {
@@ -308,7 +334,7 @@ const executeDockerTool = (toolOrOptions, argsParam = [], targetParam = "", opti
             windowsHide: true,
         });
 
-        // 5. Timeout Handling
+        // 5. Timeout & Cancellation Handling
         const timer = setTimeout(() => {
             isTimedOut = true;
             try {
@@ -316,19 +342,43 @@ const executeDockerTool = (toolOrOptions, argsParam = [], targetParam = "", opti
             } catch (e) {}
         }, effectiveTimeout);
 
+        const onAbort = () => {
+            isCancelled = true;
+            try {
+                child.kill("SIGKILL");
+            } catch (e) {}
+        };
+
+        if (signal) {
+            if (signal.aborted) {
+                onAbort();
+            } else {
+                signal.addEventListener("abort", onAbort, { once: true });
+            }
+        }
+
         child.stdout.on("data", (chunk) => {
+            const text = chunk.toString();
             byteCount += chunk.length;
             if (byteCount <= MAX_OUTPUT_BYTES) {
-                stdout += chunk.toString();
+                stdout += text;
+            }
+            if (onStdout) {
+                onStdout(text);
             }
         });
 
         child.stderr.on("data", (chunk) => {
-            stderr += chunk.toString();
+            const text = chunk.toString();
+            stderr += text;
+            if (onStderr) {
+                onStderr(text);
+            }
         });
 
         child.on("error", (err) => {
             clearTimeout(timer);
+            if (signal) signal.removeEventListener("abort", onAbort);
             const durationMs = Date.now() - startTime;
 
             if (err.code === "ENOENT") {
@@ -360,7 +410,23 @@ const executeDockerTool = (toolOrOptions, argsParam = [], targetParam = "", opti
 
         child.on("close", (code) => {
             clearTimeout(timer);
+            if (signal) signal.removeEventListener("abort", onAbort);
             const durationMs = Date.now() - startTime;
+
+            if (isCancelled) {
+                return resolve({
+                    success: false,
+                    tool: normalizedTool,
+                    target,
+                    args: cleanArgs,
+                    stdout: stdout.trim(),
+                    stderr: "Execution cancelled by user (Ctrl+C).",
+                    exitCode: 130,
+                    cancelled: true,
+                    durationMs,
+                    error: "Execution cancelled by user.",
+                });
+            }
 
             if (isTimedOut) {
                 return resolve({

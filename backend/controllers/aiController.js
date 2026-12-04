@@ -6,6 +6,7 @@ const Tool = require("../models/Tool");
 const Lab = require("../models/Lab");
 const LabProgress = require("../models/LabProgress");
 const Quiz = require("../models/Quiz");
+const { getToolByIdOrName, validateAiSuggestedCommand } = require("../services/osintToolRegistry");
 
 /*
 |--------------------------------------------------------------------------
@@ -775,11 +776,19 @@ const suggestCommand = asyncHandler(async (req, res) => {
     |--------------------------------------------------------------------------
     */
 
+    const registryEntry = getToolByIdOrName(toolData.name);
+
     const commandList = [
         ...(toolData.commands || []).map((command) => ({
             title: command.title,
             command: command.command,
             explanation: command.explanation,
+        })),
+
+        ...(registryEntry?.examples || []).map((ex, i) => ({
+            title: `Verified Example ${i + 1}`,
+            command: ex,
+            explanation: `Verified ${registryEntry.executable || registryEntry.name} command example.`,
         })),
 
         ...(toolData.syntax
@@ -937,13 +946,13 @@ RULES:
         (item) => item.command
     );
 
-
-    if (!validCommands.includes(suggestion.command)) {
+    const regValidation = validateAiSuggestedCommand(suggestion.command);
+    if (!validCommands.includes(suggestion.command) || (!regValidation.valid && registryEntry?.executable)) {
 
         return res.status(502).json({
             success: false,
             message:
-                "AI suggested a command that is not available for this tool.",
+                "AI suggested a command that is not available or not verified for this tool.",
             suggestedCommand: suggestion.command,
         });
     }

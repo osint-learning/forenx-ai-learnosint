@@ -35,6 +35,7 @@ export const Learn: React.FC = () => {
 
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<string>("All");
   const [activeToolFilter, setActiveToolFilter] = useState<string | null>(
@@ -47,6 +48,7 @@ export const Learn: React.FC = () => {
   const loadLessons = useCallback(async () => {
     try {
       setLoading(true);
+      setLoadError(null);
       const res = await LessonService.getAllLessons();
       const loadedLessons: Lesson[] = res.data || [];
       setLessons(loadedLessons);
@@ -63,8 +65,9 @@ export const Learn: React.FC = () => {
       } else {
         setCompletedLessonIds(new Set());
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to load lessons:", err);
+      setLoadError(err?.response?.data?.message || err?.message || "Failed to load lessons from server.");
     } finally {
       setLoading(false);
     }
@@ -250,6 +253,18 @@ export const Learn: React.FC = () => {
 
   return (
     <div className="space-y-10 pb-16">
+      {loadError && (
+        <div className="bg-red-950/60 border border-red-500/40 rounded-xl p-4 flex items-center justify-between gap-4 text-xs font-mono text-red-200">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={loadLessons}
+            className="px-3 py-1 rounded bg-red-500/20 hover:bg-red-500/30 border border-red-400/40 text-red-100 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {/* ============================================================
           PAGE HEADER
       ============================================================ */}

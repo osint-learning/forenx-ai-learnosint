@@ -1,530 +1,1074 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Terminal } from '@xterm/xterm';
+import { FitAddon } from '@xterm/addon-fit';
+import { WebLinksAddon } from '@xterm/addon-web-links';
+import '@xterm/xterm/css/xterm.css';
 import {
-  Terminal as TerminalIcon,
-  Play,
-  RefreshCw,
-  HelpCircle,
-  Sparkles
+    Terminal as TerminalIcon,
+    Trash2,
+    Sparkles,
+    AlertTriangle,
+    RotateCcw,
+    Copy,
+    ClipboardPaste,
+    Square,
+    Check,
+    Wifi,
+    WifiOff,
+    Loader2,
+    Play
 } from 'lucide-react';
-import { GlowButton } from '../ui/GlowButton';
 import { OsintService } from '../../services/api';
-
-interface CommandOutput {
-  command: string;
-  output: string;
-  timestamp: string;
-  type?: 'standard' | 'success' | 'error';
-}
+import { cleanTerminalOutput } from '../../utils/terminalOutputFormatter';
 
 interface InteractiveTerminalProps {
-  initialTarget?: string;
-  practiceTool?: string;
-  labId?: string;
-  investigationId?: string;
-  findingTitle?: string;
-  findingId?: string;
-  initialCommand?: string;
-  onCommandRun?: (
-    cmd: string,
-    response?: any
-  ) => void;
-  onAnalyzeOutput?: (data: { tool: string; command: string; output: string }) => void;
+    initialTarget?: string;
+    practiceTool?: string;
+    labId?: string;
+    investigationId?: string;
+    findingTitle?: string;
+    findingId?: string;
+    initialCommand?: string;
+    onCommandRun?: (cmd: string, response?: any) => void;
+    onAnalyzeOutput?: (data: { tool: string; command: string; output: string }) => void;
 }
 
+type WsStatus = 'connecting' | 'connected' | 'http-fallback';
+
+const MAX_TRANSCRIPT_BYTES = 120_000;
+const MAX_CAPTURE_BYTES = 250_000;
+const MAX_HISTORY_ITEMS = 100;
+
+const getWsBaseUrl = (): string => {
+    const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+    const withoutApi = apiBase.replace(/\/api\/?$/, '');
+    return withoutApi.replace(/^http/i, 'ws');
+};
+
+const createSessionId = (): string => {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+    return `term_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+};
+
+const toTerminalEol = (text: string): string => text.replace(/\r?\n/g, '\r\n');
+
+const clampTail = (text: string, maxChars: number): string => {
+    if (text.length <= maxChars) return text;
+    return text.slice(text.length - maxChars);
+};
+
+const extractTerminalText = (data: any): string => {
+    if (!data) return '';
+    if (typeof data === 'string') return data;
+    if (typeof data.stdout === 'string' && data.stdout.trim() !== '') return data.stdout;
+    if (typeof data.rawOutput === 'string' && data.rawOutput.trim() !== '') return data.rawOutput;
+    if (typeof data.output === 'string' && data.output.trim() !== '') return data.output;
+    if (typeof data.stderr === 'string' && data.stderr.trim() !== '') return data.stderr;
+    if (typeof data.error === 'string' && data.error.trim() !== '') return data.error;
+    if (typeof data === 'object' && Object.keys(data).length > 0) {
+        try {
+            return JSON.stringify(data, null, 2);
+        } catch {
+            return '';
+        }
+    }
+    return '';
+};
+
 export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
-  initialTarget = 'example.com',
-  practiceTool,
-  labId,
-  investigationId,
-  findingTitle,
-  findingId,
-  initialCommand,
-  onCommandRun,
-  onAnalyzeOutput,
+    initialTarget = 'example.com',
+    practiceTool,
+    labId,
+    investigationId,
+    findingTitle,
+    findingId,
+    initialCommand,
+    onCommandRun,
+    onAnalyzeOutput
 }) => {
-  const navigate = useNavigate();
+    const navigate = useNavigate();
 
-  // Compute dynamic initial command based on props for placeholder and hint
-  const defaultCommand = useMemo(() => {
-    if (initialCommand && initialCommand.trim()) {
-      return initialCommand.trim();
-    }
-    if (practiceTool && practiceTool.trim()) {
-      const toolBase = practiceTool.trim().toLowerCase().split(' ')[0];
-      const target = initialTarget ? ` ${initialTarget.trim()}` : '';
-      return `${toolBase}${target}`.trim();
-    }
-    return `whois ${initialTarget || 'example.com'}`;
-  }, [initialCommand, practiceTool, initialTarget]);
+    const containerRef = useRef<HTMLDivElement | null>(null);
+    const termRef = useRef<Terminal | null>(null);
+    const fitAddonRef = useRef<FitAddon | null>(null);
+    const wsRef = useRef<WebSocket | null>(null);
 
-  const [history, setHistory] = useState<CommandOutput[]>(() => {
-    const initialText = investigationId
-      ? `==================================================\nDEEP INVESTIGATION TERMINAL\n==================================================\nSelected Tool:        ${practiceTool ? practiceTool.toUpperCase() : 'SELECTED OSINT TOOL'}\nInvestigation Target: ${initialTarget || 'example.com'}\n${findingTitle ? `Active Finding:       ${findingTitle}\n` : ''}--------------------------------------------------\nYour task:\nUse ${practiceTool ? practiceTool.toUpperCase() : 'the selected tool'} to investigate the current finding.\nEnter the appropriate command below (e.g. "${practiceTool ? practiceTool.toLowerCase() : 'tool'} ${initialTarget || 'example.com'}").\n\nAfter execution, click [ ANALYZE OUTPUT ] to transfer the verified result into the Investigation AI.\nType "help" to view command options.`
-      : `ForenX AI OSINT Practice Terminal\nEnvironment: ${practiceTool ? `${practiceTool.toUpperCase()} Practice Lab` : 'Independent Reconnaissance'}\nTarget: ${initialTarget || 'example.com'}\nType "help" to view available commands.`;
-    return [
-      {
-        command: 'sysinfo',
-        output: initialText,
-        timestamp: new Date().toLocaleTimeString(),
-        type: 'standard'
-      }
-    ];
-  });
+    // Refs for mutable terminal state (avoids React re-renders per keystroke/chunk)
+    const inputBufferRef = useRef<string>('');
+    const cursorPosRef = useRef<number>(0);
+    const historyRef = useRef<string[]>([]);
+    const historyIndexRef = useRef<number>(-1);
+    const isRunningRef = useRef<boolean>(false);
+    const activeExecutionIdRef = useRef<string | null>(null);
+    const activeCommandRef = useRef<string>('');
+    const activeOutputRef = useRef<string>('');
+    const transcriptRef = useRef<string>('');
+    const wsStatusRef = useRef<WsStatus>('connecting');
+    const reconnectTimerRef = useRef<number | null>(null);
+    const disposedRef = useRef<boolean>(false);
 
-  // Track last successful execution for Deep Investigation output analysis
-  const [lastSuccessfulOutput, setLastSuccessfulOutput] = useState<{
-    tool: string;
-    command: string;
-    output: string;
-  } | null>(null);
-  const [isAnalyzingOutput, setIsAnalyzingOutput] = useState<boolean>(false);
+    // Keep latest props in refs so xterm event closures never go stale
+    const practiceToolRef = useRef(practiceTool);
+    const labIdRef = useRef(labId);
+    const onCommandRunRef = useRef(onCommandRun);
+    practiceToolRef.current = practiceTool;
+    labIdRef.current = labId;
+    onCommandRunRef.current = onCommandRun;
 
-  // Requirement 1: Input MUST initially be empty (never pre-typed)
-  const [currentInput, setCurrentInput] = useState<string>('');
-  const [isExecuting, setIsExecuting] = useState(false);
+    const sessionStorageKey = useMemo(() => {
+        const scope = practiceTool ? `lab_${practiceTool}_${labId || 'default'}` : `ind_${investigationId || 'default'}`;
+        return `forenx_term_v2_${scope}`;
+    }, [practiceTool, labId, investigationId]);
 
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  // Clear input whenever lab or defaultCommand changes
-  useEffect(() => {
-    setCurrentInput('');
-  }, [defaultCommand]);
-
-  // --------------------------------------------------
-  // AUTO SCROLL
-  // --------------------------------------------------
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({
-      behavior: 'smooth'
-    });
-  }, [history]);
-
-  // --------------------------------------------------
-  // FORMAT OUTPUT
-  // --------------------------------------------------
-  const formatOutput = (data: any): string => {
-    if (typeof data === 'string') {
-      return data;
-    }
-    if (data?.stdout !== undefined && typeof data.stdout === 'string' && data.stdout.trim() !== '') {
-      return data.stdout;
-    }
-    if (data?.rawOutput !== undefined && typeof data.rawOutput === 'string' && data.rawOutput.trim() !== '') {
-      return data.rawOutput;
-    }
-    try {
-      return JSON.stringify(data, null, 2);
-    } catch {
-      return String(data);
-    }
-  };
-
-  // --------------------------------------------------
-  // HANDLE COMMAND
-  // --------------------------------------------------
-  const handleCommand = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    const cmd = currentInput.trim();
-
-    if (!cmd || isExecuting) {
-      return;
-    }
-
-    const timeStr = new Date().toLocaleTimeString();
-
-        // ------------------------------------------------
-    // LOCAL COMMAND: SYSINFO
-    // ------------------------------------------------
-    if (cmd.toLowerCase() === 'sysinfo') {
-      const sysinfoOutput = `ForenX AI OSINT Practice Terminal\nEnvironment: ${practiceTool ? `${practiceTool.toUpperCase()} Practice Lab` : 'Independent Reconnaissance'}\nTarget: ${initialTarget || 'example.com'}\nType "help" to view available commands.`;
-      setHistory(prev => [
-        ...prev,
-        {
-          command: cmd,
-          output: sysinfoOutput,
-          timestamp: timeStr,
-          type: 'standard'
+    const sessionIdRef = useRef<string>('');
+    if (!sessionIdRef.current) {
+        try {
+            const saved = sessionStorage.getItem(`${sessionStorageKey}_sid`);
+            if (saved) {
+                sessionIdRef.current = saved;
+            } else {
+                const fresh = createSessionId();
+                sessionIdRef.current = fresh;
+                sessionStorage.setItem(`${sessionStorageKey}_sid`, fresh);
+            }
+        } catch {
+            sessionIdRef.current = createSessionId();
         }
-      ]);
-      setCurrentInput('');
-      return;
     }
 
-    // ------------------------------------------------
-    // LOCAL COMMAND: CLEAR
-    // ------------------------------------------------
-    if (cmd.toLowerCase() === 'clear') {
-      setHistory([]);
-      setCurrentInput('');
-      return;
-    }
+    const [wsStatus, setWsStatus] = useState<WsStatus>('connecting');
+    const [isRunning, setIsRunning] = useState(false);
+    const [lastExitCode, setLastExitCode] = useState<number | null>(null);
+    const [copiedFeedback, setCopiedFeedback] = useState(false);
+    const [isAnalyzing, setIsAnalyzing] = useState(false);
+    const [analyzeError, setAnalyzeError] = useState<string | null>(null);
+    const [lastSuccessfulOutput, setLastSuccessfulOutput] = useState<{
+        tool: string;
+        command: string;
+        output: string;
+    } | null>(null);
 
-    // ------------------------------------------------
-    // LOCAL COMMAND: HELP
-    // ------------------------------------------------
-    if (cmd.toLowerCase() === 'help') {
-      const helpOutput = practiceTool
-        ? `AVAILABLE COMMAND FOR THIS PRACTICE LAB
-
-  ${defaultCommand}  - Recommended command for ${practiceTool}
-
-UTILITY COMMANDS
-  help                  - Show available commands for this lab
-  clear                 - Clear terminal output
-
-ACTIVE PRACTICE CONTEXT
-  Target:  ${initialTarget || 'example.com'}
-  Tool:    ${practiceTool}
-  Command: ${defaultCommand}`
-        : `AVAILABLE COMMANDS
-
-[DNS & DOMAIN RECONNAISSANCE]
-  dig <domain> [options]         - Low-level DNS query & interrogation (Docker)
-  host <domain>                  - DNS lookup & host resolution (Docker)
-  dnsrecon -d <domain>           - DNS enumeration & zone transfer (Docker)
-  dnsenum <domain>               - Comprehensive DNS enumeration (Docker)
-  fierce --domain <domain>       - DNS reconnaissance scanner (Docker)
-  dns <domain>                   - Core DNS records lookup (Service)
-  nslookup <domain>              - Name server lookup utility (CLI)
-  dnsdumpster <domain>           - Passive DNS asset discovery (Service)
-
-[SUBDOMAIN & INFRASTRUCTURE ENUMERATION]
-  subfinder -d <domain> [flags]  - Passive subdomain discovery (Docker)
-  assetfinder <domain>           - Subdomain & asset discovery (Docker)
-  amass enum -d <domain>         - In-depth attack surface discovery (Docker)
-  securitytrails <domain>        - Historical DNS & IP data (API)
-  crtsh <domain>                 - Certificate Transparency log search (Service)
-  censys <target>                - Internet infrastructure search (API)
-  shodan <target>                - Internet-connected device intelligence (API)
-
-[IDENTITY & PEOPLE OSINT]
-  sherlock <username>            - Social media account discovery (Docker)
-  maigret <username>             - Extensive username dossier search (Docker)
-  whatsmyname <username>         - Account enumeration across platforms (Service)
-  theharvester -d <domain> -b <src> - Email, subdomain & name harvester (Docker)
-  holehe <email>                 - Email password recovery account finder (Docker)
-  hunter <domain>                - Email format & address finder (API)
-  phoneinfoga scan -n <phone>    - International phone number OSINT (Docker)
-  hibp <email>                   - Data breach & credential exposure check (API)
-
-[WEB PROFILE, METADATA & THREAT INTELLIGENCE]
-  whatweb <url>                  - Web technology profiling scanner (Docker)
-  wappalyzer <url>               - Web application framework detector (Service)
-  exiftool <file/url>            - File and image metadata extraction (Docker)
-  website <domain>               - Web server & response inspection (Service)
-  headers <domain>               - HTTP security header analyzer (Service)
-  ssl <domain>                   - SSL/TLS certificate inspector (Service)
-  robots <domain>                - robots.txt discovery & parser (Service)
-  technology <domain>            - Tech stack identifier (Service)
-  metadata <url>                 - Metadata extractor (Service)
-  urlscan <url>                  - Automated URL and page scanner (API)
-  virustotal <domain>            - Multi-engine malware & threat analysis (API)
-  wayback <domain>               - Internet Archive historical snapshots (Service)
-
-[NETWORK SCANNING]
-  nmap [options] <target>        - Network scanner & port explorer (Docker)
-  recon <domain>                 - Comprehensive automated reconnaissance
-  fullscan <domain>              - Full multi-engine reconnaissance scan
-
-[SEARCH ENGINE & DORKING DISCOVERY]
-  google <query>                 - Google web search (Service)
-  bing <query>                   - Microsoft Bing web search (Service)
-  duckduckgo <query>             - Privacy-focused search (Service)
-  yandex <query>                 - Yandex international search (Service)
-  brave <query>                  - Brave independent search (Service)
-  mojeek <query>                 - Mojeek independent search (Service)
-  dork <query>                   - Google Dorking search (Service)
-  lens <url>                     - Visual reverse image search (Service)
-
-[SYSTEM UTILITIES]
-  clear                          - Clear terminal output
-  help                           - Show this command reference`;
-
-      setHistory(prev => [
-        ...prev,
-        {
-          command: cmd,
-          output: helpOutput,
-          timestamp: timeStr,
-          type: 'standard'
+    const defaultCommand = useMemo(() => {
+        if (initialCommand) return initialCommand;
+        if (!practiceTool) return `whois ${initialTarget}`;
+        const toolLower = practiceTool.toLowerCase();
+        switch (toolLower) {
+            case 'whois':
+            case 'nslookup':
+            case 'dig':
+            case 'nmap':
+            case 'subfinder':
+            case 'whatweb':
+            case 'theharvester':
+            case 'dnsrecon':
+            case 'dnsenum':
+            case 'fierce':
+            case 'wafw00f':
+            case 'httpx':
+            case 'sslscan':
+            case 'nikto':
+            case 'gobuster':
+            case 'ffuf':
+            case 'nuclei':
+            case 'amass':
+                return `${toolLower} ${initialTarget}`;
+            case 'sherlock':
+            case 'maigret':
+            case 'holehe':
+                return `${toolLower} ${initialTarget}`;
+            case 'curl':
+                return `curl -I https://${initialTarget}`;
+            case 'duckduckgo':
+            case 'ddgr':
+                return `ddgr ${initialTarget}`;
+            case 'exiftool':
+                return 'exiftool uploads/sample.jpg';
+            case 'phoneinfoga':
+                return `phoneinfoga scan -n ${initialTarget}`;
+            default:
+                return `${toolLower} ${initialTarget}`;
         }
-      ]);
+    }, [initialCommand, practiceTool, initialTarget]);
 
-      setCurrentInput('');
-      return;
-    }
+    const persistSessionState = useCallback(() => {
+        try {
+            sessionStorage.setItem(
+                `${sessionStorageKey}_state`,
+                JSON.stringify({
+                    transcript: clampTail(transcriptRef.current, MAX_TRANSCRIPT_BYTES),
+                    history: historyRef.current.slice(0, MAX_HISTORY_ITEMS)
+                })
+            );
+        } catch {
+            // Ignore sessionStorage quota errors
+        }
+    }, [sessionStorageKey]);
 
-    // ------------------------------------------------
-    // SHOW EXECUTION MESSAGE
-    // ------------------------------------------------
-    setHistory(prev => [
-      ...prev,
-      {
-        command: cmd,
-        output: `Executing reconnaissance command [${cmd}]...`,
-        timestamp: timeStr,
-        type: 'standard'
-      }
+    const writeToTerminal = useCallback(
+        (text: string, recordInTranscript = true) => {
+            const term = termRef.current;
+            if (!term) return;
+            term.write(text);
+            if (recordInTranscript) {
+                transcriptRef.current = clampTail(transcriptRef.current + text, MAX_TRANSCRIPT_BYTES);
+            }
+        },
+        []
+    );
+
+    const getPromptString = useCallback(() => {
+        const modeTag = practiceToolRef.current ? practiceToolRef.current.toLowerCase() : 'osint';
+        return `\x1b[38;5;39mforenx\x1b[0m:\x1b[38;5;141m${modeTag}\x1b[0m$ `;
+    }, []);
+
+    const writePrompt = useCallback(() => {
+        inputBufferRef.current = '';
+        cursorPosRef.current = 0;
+        writeToTerminal(getPromptString());
+        persistSessionState();
+    }, [getPromptString, writeToTerminal, persistSessionState]);
+
+    const redrawInputLine = useCallback((newLine: string, newCursorPos: number) => {
+        const term = termRef.current;
+        if (!term) return;
+        const oldLen = inputBufferRef.current.length;
+        const oldCursor = cursorPosRef.current;
+
+        // Move to start of input (after prompt)
+        if (oldCursor > 0) {
+            term.write(`\x1b[${oldCursor}D`);
+        }
+        // Write new line and clear any trailing characters from previous line
+        term.write(newLine);
+        if (oldLen > newLine.length) {
+            const diff = oldLen - newLine.length;
+            term.write(' '.repeat(diff));
+            term.write(`\x1b[${diff}D`);
+        }
+        // Move cursor back to desired position
+        const moveLeft = newLine.length - newCursorPos;
+        if (moveLeft > 0) {
+            term.write(`\x1b[${moveLeft}D`);
+        }
+
+        inputBufferRef.current = newLine;
+        cursorPosRef.current = newCursorPos;
+    }, []);
+
+    const writeBanner = useCallback(() => {
+        const lines = [
+            '\x1b[38;5;39m┌─────────────────────────────────────────────────────────────────────────┐\x1b[0m',
+            '\x1b[38;5;39m│\x1b[0m \x1b[1;37mForenX AI Restricted OSINT Terminal\x1b[0m  \x1b[38;5;244m(VS Code / xterm.js Interactive)\x1b[0m \x1b[38;5;39m│\x1b[0m',
+            '\x1b[38;5;39m└─────────────────────────────────────────────────────────────────────────┘\x1b[0m',
+            practiceToolRef.current
+                ? `\x1b[38;5;244mLab Scope:\x1b[0m \x1b[33m${practiceToolRef.current}\x1b[0m  \x1b[38;5;244m|  Type \x1b[36mhelp\x1b[38;5;244m, \x1b[36msysinfo\x1b[38;5;244m, or \x1b[36mclear\x1b[38;5;244m. Press \x1b[36mCtrl+C\x1b[38;5;244m to cancel.\x1b[0m`
+                : `\x1b[38;5;244mMode:\x1b[0m \x1b[32mIndependent OSINT\x1b[0m  \x1b[38;5;244m|  Type \x1b[36mhelp\x1b[38;5;244m, \x1b[36msysinfo\x1b[38;5;244m, or \x1b[36mclear\x1b[38;5;244m. Press \x1b[36mCtrl+C\x1b[38;5;244m to cancel.\x1b[0m`,
+            `\x1b[38;5;244mSuggested:\x1b[0m \x1b[36m${defaultCommand}\x1b[0m`,
+            ''
+        ];
+        writeToTerminal(lines.join('\r\n'));
+    }, [defaultCommand, writeToTerminal]);
+
+    const finalizeExecution = useCallback(
+        (
+            cmd: string,
+            exitCode: number,
+            payload?: any,
+            errorMessage?: string
+        ) => {
+            isRunningRef.current = false;
+            activeExecutionIdRef.current = null;
+            setIsRunning(false);
+            setLastExitCode(exitCode);
+
+            if (errorMessage) {
+                writeToTerminal(`\r\n\x1b[31m✖ ${toTerminalEol(errorMessage)}\x1b[0m\r\n`);
+            } else if (exitCode !== 0) {
+                writeToTerminal(`\r\n\x1b[33m[Process exited with code ${exitCode}]\x1b[0m\r\n`);
+            } else if (!activeOutputRef.current.trim() && !payload?.data?.clear) {
+                writeToTerminal('\x1b[33m(Command completed with no output)\x1b[0m\r\n');
+            } else {
+                writeToTerminal('\r\n');
+            }
+
+            const rawText = activeOutputRef.current || extractTerminalText(payload?.data);
+            const cleanText = cleanTerminalOutput(rawText);
+            const toolUsed = cmd.trim().split(/\s+/)[0] || practiceToolRef.current || 'osint';
+
+            if (exitCode === 0 && cleanText.trim() && toolUsed !== 'clear' && toolUsed !== 'help' && toolUsed !== 'sysinfo') {
+                setLastSuccessfulOutput({
+                    tool: toolUsed,
+                    command: cmd,
+                    output: cleanText
+                });
+                setAnalyzeError(null);
+            }
+
+            if (payload && onCommandRunRef.current) {
+                onCommandRunRef.current(cmd, payload);
+            }
+
+            writePrompt();
+        },
+        [writePrompt, writeToTerminal]
+    );
+
+    const executeViaHttpFallback = useCallback(
+        async (cmd: string) => {
+            try {
+                const response = await OsintService.executeTerminalCommand(
+                    cmd,
+                    practiceToolRef.current,
+                    labIdRef.current
+                );
+                const outputData = response?.data || {};
+                const isFailure =
+                    !response?.success ||
+                    outputData.success === false ||
+                    Boolean(outputData.error) ||
+                    (typeof outputData.exitCode === 'number' && outputData.exitCode !== 0);
+                const exitCode =
+                    typeof outputData.exitCode === 'number'
+                        ? outputData.exitCode
+                        : isFailure
+                          ? 1
+                          : 0;
+
+                const mainText = extractTerminalText(outputData);
+                if (mainText) {
+                    const formatted = toTerminalEol(mainText);
+                    activeOutputRef.current = formatted;
+                    writeToTerminal(isFailure ? `\x1b[31m${formatted}\x1b[0m` : formatted);
+                }
+
+                if (
+                    typeof outputData.stderr === 'string' &&
+                    outputData.stderr.trim() &&
+                    outputData.stderr.trim() !== mainText.trim()
+                ) {
+                    const errFormatted = toTerminalEol(outputData.stderr);
+                    activeOutputRef.current = clampTail(activeOutputRef.current + '\r\n' + errFormatted, MAX_CAPTURE_BYTES);
+                    writeToTerminal(`\r\n\x1b[31m${errFormatted}\x1b[0m`);
+                }
+
+                if (isFailure) {
+                    const errMsg = outputData.error || (!mainText ? response?.message || 'Command execution failed' : undefined);
+                    finalizeExecution(cmd, exitCode, response, errMsg);
+                    return;
+                }
+
+                finalizeExecution(cmd, exitCode, response);
+            } catch (err: any) {
+                const errMsg =
+                    err?.response?.data?.message ||
+                    err?.response?.data?.data?.error ||
+                    err?.message ||
+                    'Command execution failed';
+                const errExit = err?.response?.data?.data?.exitCode ?? 1;
+                finalizeExecution(
+                    cmd,
+                    typeof errExit === 'number' ? errExit : 1,
+                    { success: false, message: errMsg, data: { error: errMsg, exitCode: errExit } },
+                    errMsg
+                );
+            }
+        },
+        [finalizeExecution, writeToTerminal]
+    );
+
+    const submitCommand = useCallback(
+        (rawCmd: string) => {
+            const cmd = rawCmd.trim();
+            writeToTerminal('\r\n');
+
+            if (!cmd) {
+                writePrompt();
+                return;
+            }
+
+            // Record history (avoid consecutive duplicates)
+            if (historyRef.current[0] !== cmd) {
+                historyRef.current = [cmd, ...historyRef.current].slice(0, MAX_HISTORY_ITEMS);
+            }
+            historyIndexRef.current = -1;
+
+            const lower = cmd.toLowerCase();
+            if (lower === 'clear' || lower === 'cls') {
+                termRef.current?.clear();
+                transcriptRef.current = '';
+                setLastExitCode(0);
+                writePrompt();
+                return;
+            }
+
+            if (isRunningRef.current) {
+                writeToTerminal('\x1b[33mA command is already running. Press Ctrl+C to cancel.\x1b[0m\r\n');
+                writePrompt();
+                return;
+            }
+
+            isRunningRef.current = true;
+            setIsRunning(true);
+            setLastExitCode(null);
+            activeCommandRef.current = cmd;
+            activeOutputRef.current = '';
+
+            const executionId = createSessionId();
+            activeExecutionIdRef.current = executionId;
+
+            const ws = wsRef.current;
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(
+                    JSON.stringify({
+                        type: 'execute',
+                        sessionId: sessionIdRef.current,
+                        executionId,
+                        command: cmd,
+                        practiceTool: practiceToolRef.current,
+                        labId: labIdRef.current
+                    })
+                );
+            } else {
+                executeViaHttpFallback(cmd);
+            }
+        },
+        [executeViaHttpFallback, writePrompt, writeToTerminal]
+    );
+
+    const handleCancelCommand = useCallback(() => {
+        if (!isRunningRef.current) {
+            writeToTerminal('^C\r\n');
+            writePrompt();
+            return;
+        }
+        const ws = wsRef.current;
+        if (ws && ws.readyState === WebSocket.OPEN && activeExecutionIdRef.current) {
+            writeToTerminal('\r\n\x1b[33m^C Cancelling execution...\x1b[0m\r\n');
+            ws.send(
+                JSON.stringify({
+                    type: 'cancel',
+                    sessionId: sessionIdRef.current,
+                    executionId: activeExecutionIdRef.current
+                })
+            );
+        } else {
+            writeToTerminal('\r\n\x1b[33m^C Execution aborted locally.\x1b[0m\r\n');
+            finalizeExecution(activeCommandRef.current, 130);
+        }
+    }, [finalizeExecution, writePrompt, writeToTerminal]);
+
+    const handleClearTerminal = useCallback(() => {
+        termRef.current?.clear();
+        transcriptRef.current = '';
+        if (!isRunningRef.current) {
+            writePrompt();
+        }
+        termRef.current?.focus();
+    }, [writePrompt]);
+
+    const handleResetSession = useCallback(() => {
+        if (isRunningRef.current) {
+            handleCancelCommand();
+        }
+        try {
+            sessionStorage.removeItem(`${sessionStorageKey}_state`);
+        } catch {
+            // ignore
+        }
+        transcriptRef.current = '';
+        historyRef.current = [];
+        historyIndexRef.current = -1;
+        setLastExitCode(null);
+        setLastSuccessfulOutput(null);
+        setAnalyzeError(null);
+
+        const ws = wsRef.current;
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'reset', sessionId: sessionIdRef.current }));
+        }
+
+        termRef.current?.clear();
+        writeBanner();
+        writePrompt();
+        termRef.current?.focus();
+    }, [handleCancelCommand, sessionStorageKey, writeBanner, writePrompt]);
+
+    const handleCopySelection = useCallback(async () => {
+        const term = termRef.current;
+        if (!term) return;
+        const selection = term.getSelection();
+        if (!selection) return;
+        try {
+            await navigator.clipboard.writeText(selection);
+            setCopiedFeedback(true);
+            window.setTimeout(() => setCopiedFeedback(false), 1500);
+        } catch {
+            // ignore clipboard failure
+        }
+    }, []);
+
+    const insertTextAtCursor = useCallback(
+        (rawText: string) => {
+            if (isRunningRef.current) return;
+            const sanitized = rawText.replace(/[\r\n]+/g, ' ');
+            if (!sanitized) return;
+            const current = inputBufferRef.current;
+            const pos = cursorPosRef.current;
+            const next = current.slice(0, pos) + sanitized + current.slice(pos);
+            redrawInputLine(next, pos + sanitized.length);
+        },
+        [redrawInputLine]
+    );
+
+    const handlePasteClipboard = useCallback(async () => {
+        try {
+            const text = await navigator.clipboard.readText();
+            insertTextAtCursor(text);
+            termRef.current?.focus();
+        } catch {
+            // ignore clipboard failure
+        }
+    }, [insertTextAtCursor]);
+
+    const handleFillDefaultCommand = useCallback(() => {
+        if (isRunningRef.current) return;
+        redrawInputLine(defaultCommand, defaultCommand.length);
+        termRef.current?.focus();
+    }, [defaultCommand, redrawInputLine]);
+
+    const handleAnalyzeOutput = async () => {
+        if (!investigationId || !lastSuccessfulOutput) return;
+        setIsAnalyzing(true);
+        setAnalyzeError(null);
+        try {
+            await OsintService.analyzeDeepInvestigationOutput(investigationId, {
+                toolName: lastSuccessfulOutput.tool,
+                command: lastSuccessfulOutput.command,
+                output: lastSuccessfulOutput.output,
+                findingId,
+                findingTitle: findingTitle || 'Deep Investigation Finding'
+            });
+            if (onAnalyzeOutput) {
+                onAnalyzeOutput(lastSuccessfulOutput);
+            }
+            navigate(`/investigations/${investigationId}`);
+        } catch (err: any) {
+            setAnalyzeError(err?.response?.data?.message || err?.message || 'Failed to analyze output');
+        } finally {
+            setIsAnalyzing(false);
+        }
+    };
+
+    // Initialize xterm.js + FitAddon + WebLinksAddon + ResizeObserver + WebSocket
+    useEffect(() => {
+        disposedRef.current = false;
+        const container = containerRef.current;
+        if (!container) return;
+
+        const term = new Terminal({
+            cursorBlink: true,
+            cursorStyle: 'bar',
+            fontFamily: "'JetBrains Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace",
+            fontSize: 13,
+            lineHeight: 1.4,
+            scrollback: 5000,
+            allowProposedApi: false,
+            theme: {
+                background: '#0d1117',
+                foreground: '#e6edf3',
+                cursor: '#58a6ff',
+                cursorAccent: '#0d1117',
+                selectionBackground: 'rgba(56, 139, 253, 0.35)',
+                black: '#484f58',
+                red: '#ff7b72',
+                green: '#3fb950',
+                yellow: '#d29922',
+                blue: '#58a6ff',
+                magenta: '#bc8cff',
+                cyan: '#39c5cf',
+                white: '#b1bac4',
+                brightBlack: '#6e7681',
+                brightRed: '#ffa198',
+                brightGreen: '#56d364',
+                brightYellow: '#e3b341',
+                brightBlue: '#79c0ff',
+                brightMagenta: '#d2a8ff',
+                brightCyan: '#56d4dd',
+                brightWhite: '#f0f6fc'
+            }
+        });
+
+        const fitAddon = new FitAddon();
+        const webLinksAddon = new WebLinksAddon();
+        term.loadAddon(fitAddon);
+        term.loadAddon(webLinksAddon);
+        term.open(container);
+
+        termRef.current = term;
+        fitAddonRef.current = fitAddon;
+
+        const safeFit = () => {
+            if (!containerRef.current || disposedRef.current) return;
+            if (containerRef.current.clientWidth > 0 && containerRef.current.clientHeight > 0) {
+                try {
+                    fitAddon.fit();
+                } catch {
+                    // ignore transient fit errors
+                }
+            }
+        };
+
+        requestAnimationFrame(safeFit);
+        const resizeObserver = new ResizeObserver(() => requestAnimationFrame(safeFit));
+        resizeObserver.observe(container);
+
+        // Restore session transcript/history if present
+        let restored = false;
+        try {
+            const raw = sessionStorage.getItem(`${sessionStorageKey}_state`);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed.history)) {
+                    historyRef.current = parsed.history;
+                }
+                if (typeof parsed.transcript === 'string' && parsed.transcript.length > 0) {
+                    transcriptRef.current = parsed.transcript;
+                    term.write(parsed.transcript);
+                    // Ensure we end cleanly on a fresh prompt if previous session ended mid-output
+                    if (!parsed.transcript.endsWith('$ ')) {
+                        writeToTerminal('\r\n');
+                        writePrompt();
+                    }
+                    restored = true;
+                }
+            }
+        } catch {
+            // ignore corrupted sessionStorage
+        }
+
+        if (!restored) {
+            writeBanner();
+            writePrompt();
+        }
+
+        // Custom keyboard shortcuts (Ctrl+C copy if selected, Ctrl+V paste, Ctrl+Shift+C copy)
+        term.attachCustomKeyEventHandler((ev: KeyboardEvent) => {
+            if (ev.type !== 'keydown') return true;
+            const isCtrlOrCmd = ev.ctrlKey || ev.metaKey;
+
+            if (isCtrlOrCmd && ev.shiftKey && ev.key.toLowerCase() === 'c') {
+                handleCopySelection();
+                return false;
+            }
+            if (isCtrlOrCmd && !ev.shiftKey && ev.key.toLowerCase() === 'c' && term.hasSelection()) {
+                handleCopySelection();
+                return false;
+            }
+            if (isCtrlOrCmd && ev.key.toLowerCase() === 'v') {
+                handlePasteClipboard();
+                return false;
+            }
+            return true;
+        });
+
+        // Terminal data handler
+        const dataDisposable = term.onData((data: string) => {
+            // Ctrl+C
+            if (data === '\x03') {
+                handleCancelCommand();
+                return;
+            }
+            // Ctrl+L
+            if (data === '\x0c') {
+                handleClearTerminal();
+                return;
+            }
+            if (isRunningRef.current) {
+                return;
+            }
+
+            // Enter
+            if (data === '\r') {
+                submitCommand(inputBufferRef.current);
+                return;
+            }
+            // Backspace
+            if (data === '\x7f' || data === '\b') {
+                const pos = cursorPosRef.current;
+                if (pos > 0) {
+                    const current = inputBufferRef.current;
+                    const next = current.slice(0, pos - 1) + current.slice(pos);
+                    redrawInputLine(next, pos - 1);
+                }
+                return;
+            }
+            // Delete
+            if (data === '\x1b[3~') {
+                const pos = cursorPosRef.current;
+                const current = inputBufferRef.current;
+                if (pos < current.length) {
+                    const next = current.slice(0, pos) + current.slice(pos + 1);
+                    redrawInputLine(next, pos);
+                }
+                return;
+            }
+            // Arrow Up
+            if (data === '\x1b[A') {
+                const history = historyRef.current;
+                if (history.length === 0) return;
+                const nextIdx = Math.min(historyIndexRef.current + 1, history.length - 1);
+                historyIndexRef.current = nextIdx;
+                const item = history[nextIdx];
+                redrawInputLine(item, item.length);
+                return;
+            }
+            // Arrow Down
+            if (data === '\x1b[B') {
+                if (historyIndexRef.current <= 0) {
+                    historyIndexRef.current = -1;
+                    redrawInputLine('', 0);
+                } else {
+                    historyIndexRef.current -= 1;
+                    const item = historyRef.current[historyIndexRef.current];
+                    redrawInputLine(item, item.length);
+                }
+                return;
+            }
+            // Arrow Left
+            if (data === '\x1b[D') {
+                if (cursorPosRef.current > 0) {
+                    cursorPosRef.current -= 1;
+                    term.write('\x1b[D');
+                }
+                return;
+            }
+            // Arrow Right
+            if (data === '\x1b[C') {
+                if (cursorPosRef.current < inputBufferRef.current.length) {
+                    cursorPosRef.current += 1;
+                    term.write('\x1b[C');
+                }
+                return;
+            }
+            // Home / Ctrl+A
+            if (data === '\x1b[H' || data === '\x01') {
+                if (cursorPosRef.current > 0) {
+                    term.write(`\x1b[${cursorPosRef.current}D`);
+                    cursorPosRef.current = 0;
+                }
+                return;
+            }
+            // End / Ctrl+E
+            if (data === '\x1b[F' || data === '\x05') {
+                const diff = inputBufferRef.current.length - cursorPosRef.current;
+                if (diff > 0) {
+                    term.write(`\x1b[${diff}C`);
+                    cursorPosRef.current = inputBufferRef.current.length;
+                }
+                return;
+            }
+            // Ignore other escape sequences
+            if (data.startsWith('\x1b')) {
+                return;
+            }
+
+            // Printable characters / pasted string
+            insertTextAtCursor(data);
+        });
+
+        // Connect WebSocket
+        const connectWs = () => {
+            if (disposedRef.current) return;
+            const token = sessionStorage.getItem('token') || localStorage.getItem('token');
+            if (!token) {
+                wsStatusRef.current = 'http-fallback';
+                setWsStatus('http-fallback');
+                return;
+            }
+
+            wsStatusRef.current = 'connecting';
+            setWsStatus('connecting');
+
+            const url = `${getWsBaseUrl()}/ws/terminal?token=${encodeURIComponent(token)}&sessionId=${encodeURIComponent(sessionIdRef.current)}`;
+            const ws = new WebSocket(url);
+            wsRef.current = ws;
+
+            ws.onopen = () => {
+                if (disposedRef.current) {
+                    ws.close();
+                    return;
+                }
+                wsStatusRef.current = 'connected';
+                setWsStatus('connected');
+            };
+
+            ws.onmessage = (event) => {
+                if (disposedRef.current) return;
+                try {
+                    const msg = JSON.parse(event.data);
+                    if (
+                        msg.executionId &&
+                        activeExecutionIdRef.current &&
+                        msg.executionId !== activeExecutionIdRef.current
+                    ) {
+                        return;
+                    }
+
+                    if (msg.type === 'output' && typeof msg.chunk === 'string') {
+                        activeOutputRef.current = clampTail(activeOutputRef.current + msg.chunk, MAX_CAPTURE_BYTES);
+                        writeToTerminal(msg.stream === 'stderr' ? `\x1b[31m${msg.chunk}\x1b[0m` : msg.chunk);
+                    } else if (msg.type === 'exit') {
+                        const exitCode = typeof msg.exitCode === 'number' ? msg.exitCode : msg.success ? 0 : 1;
+                        if (!activeOutputRef.current && msg.data) {
+                            const fallbackText = extractTerminalText(msg.data);
+                            if (fallbackText) {
+                                const formatted = toTerminalEol(fallbackText);
+                                activeOutputRef.current = formatted;
+                                writeToTerminal(exitCode !== 0 ? `\x1b[31m${formatted}\x1b[0m` : formatted);
+                            }
+                        }
+                        finalizeExecution(
+                            msg.command || activeCommandRef.current,
+                            exitCode,
+                            {
+                                success: Boolean(msg.success),
+                                command: msg.command,
+                                target: msg.target,
+                                practiceTool: msg.practiceTool,
+                                labId: msg.labId,
+                                message: msg.message,
+                                data: msg.data
+                            },
+                            !msg.success ? msg.data?.error || msg.message : undefined
+                        );
+                    } else if (msg.type === 'cancelled') {
+                        finalizeExecution(activeCommandRef.current, msg.exitCode ?? 130);
+                    } else if (msg.type === 'error' && msg.message) {
+                        if (isRunningRef.current) {
+                            finalizeExecution(activeCommandRef.current, 1, undefined, msg.message);
+                        } else {
+                            writeToTerminal(`\r\n\x1b[31m✖ ${toTerminalEol(msg.message)}\x1b[0m\r\n`);
+                            writePrompt();
+                        }
+                    }
+                } catch {
+                    // ignore malformed ws frame
+                }
+            };
+
+            ws.onerror = () => {
+                if (disposedRef.current) return;
+                wsStatusRef.current = 'http-fallback';
+                setWsStatus('http-fallback');
+            };
+
+            ws.onclose = () => {
+                if (disposedRef.current) return;
+                wsRef.current = null;
+                wsStatusRef.current = 'http-fallback';
+                setWsStatus('http-fallback');
+                if (isRunningRef.current) {
+                    finalizeExecution(activeCommandRef.current, 1, undefined, 'WebSocket disconnected during execution.');
+                }
+                reconnectTimerRef.current = window.setTimeout(connectWs, 5000);
+            };
+        };
+
+        connectWs();
+
+        return () => {
+            disposedRef.current = true;
+            if (reconnectTimerRef.current) {
+                window.clearTimeout(reconnectTimerRef.current);
+            }
+            dataDisposable.dispose();
+            resizeObserver.disconnect();
+            if (wsRef.current) {
+                wsRef.current.close();
+                wsRef.current = null;
+            }
+            persistSessionState();
+            term.dispose();
+            termRef.current = null;
+            fitAddonRef.current = null;
+        };
+    }, [
+        sessionStorageKey,
+        finalizeExecution,
+        handleCancelCommand,
+        handleClearTerminal,
+        handleCopySelection,
+        handlePasteClipboard,
+        insertTextAtCursor,
+        persistSessionState,
+        redrawInputLine,
+        submitCommand,
+        writeBanner,
+        writePrompt,
+        writeToTerminal
     ]);
 
-    setCurrentInput('');
-    setIsExecuting(true);
+    return (
+        <div className="bg-[#0d1117] border border-gray-800 rounded-xl overflow-hidden flex flex-col h-full shadow-2xl font-mono">
+            {/* VS Code-style Terminal Title & Toolbar */}
+            <div className="bg-[#161b22] px-4 py-2.5 border-b border-gray-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-3">
+                    <div className="flex gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-red-500/80" />
+                        <span className="w-2.5 h-2.5 rounded-full bg-amber-500/80" />
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
+                    </div>
 
-    // ------------------------------------------------
-    // EXECUTE REAL BACKEND COMMAND
-    // ------------------------------------------------
-    try {
-      const response = await OsintService.executeTerminalCommand(
-        cmd,
-        practiceTool,
-        labId
-      );
+                    <div className="flex items-center gap-2 text-xs text-gray-200 font-semibold">
+                        <TerminalIcon className="w-3.5 h-3.5 text-cyan-400" />
+                        <span>{practiceTool ? `RESTRICTED LAB: ${practiceTool.toUpperCase()}` : 'RESTRICTED OSINT TERMINAL'}</span>
+                    </div>
 
-      // ------------------------------------------------
-      // SEND REAL RESPONSE TO PRACTICE LAB
-      // ------------------------------------------------
-      onCommandRun?.(
-        cmd,
-        response
-      );
+                    {/* Execution / Connection Badges */}
+                    <div className="flex items-center gap-2">
+                        {isRunning ? (
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 text-[11px]">
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                                Running
+                            </span>
+                        ) : lastExitCode !== null ? (
+                            <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] border ${
+                                    lastExitCode === 0
+                                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                                        : 'bg-red-500/10 text-red-400 border-red-500/30'
+                                }`}
+                            >
+                                exit {lastExitCode}
+                            </span>
+                        ) : null}
 
-      // ------------------------------------------------
-      // DISPLAY REAL OUTPUT
-      // ------------------------------------------------
-      const output = response?.data
-        ? formatOutput(response.data)
-        : formatOutput(response);
+                        <span
+                            title={
+                                wsStatus === 'connected'
+                                    ? 'Live WebSocket Streaming Active'
+                                    : wsStatus === 'connecting'
+                                      ? 'Connecting to Terminal Stream...'
+                                      : 'HTTP Fallback Mode'
+                            }
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] border ${
+                                wsStatus === 'connected'
+                                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                                    : wsStatus === 'connecting'
+                                      ? 'bg-amber-500/10 text-amber-300 border-amber-500/20'
+                                      : 'bg-gray-800 text-gray-400 border-gray-700'
+                            }`}
+                        >
+                            {wsStatus === 'connected' ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+                            {wsStatus === 'connected' ? 'Stream' : wsStatus === 'connecting' ? 'Connecting' : 'HTTP'}
+                        </span>
+                    </div>
+                </div>
 
-      setHistory(prev => [
-        ...prev,
-        {
-          command: '',
-          output,
-          timestamp: new Date().toLocaleTimeString(),
-          type: 'success'
-        }
-      ]);
+                <div className="flex items-center gap-1.5">
+                    {!isRunning && (
+                        <button
+                            type="button"
+                            onClick={handleFillDefaultCommand}
+                            title={`Insert suggested command: ${defaultCommand}`}
+                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] text-cyan-300 hover:text-cyan-200 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/25 rounded transition-colors cursor-pointer"
+                        >
+                            <Play className="w-3 h-3" />
+                            Suggested
+                        </button>
+                    )}
 
-      if (investigationId && (response?.success !== false)) {
-        setLastSuccessfulOutput({
-          tool: practiceTool || cmd.split(' ')[0],
-          command: cmd,
-          output,
-        });
-      }
-    } catch (error: any) {
-      const message =
-        error?.response?.data?.message ||
-        error?.message ||
-        'Command execution failed.';
+                    {isRunning && (
+                        <button
+                            type="button"
+                            onClick={handleCancelCommand}
+                            title="Cancel running command (Ctrl+C)"
+                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] text-red-300 hover:text-red-200 bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 rounded transition-colors cursor-pointer"
+                        >
+                            <Square className="w-3 h-3 fill-current" />
+                            Cancel
+                        </button>
+                    )}
 
-      // Send failed command information too
-      onCommandRun?.(
-        cmd,
-        error?.response?.data || {
-          success: false,
-          error: message
-        }
-      );
+                    <button
+                        type="button"
+                        onClick={handleCopySelection}
+                        title="Copy selected terminal text (Ctrl+Shift+C)"
+                        className="p-1.5 text-gray-400 hover:text-white hover:bg-gray-800 rounded transition-colors cursor-pointer"
+                    >
+                        {copiedFeedback ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    </button>
 
-      setHistory(prev => [
-        ...prev,
-        {
-          command: '',
-          output: `[ERROR] ${message}`,
-          timestamp: new Date().toLocaleTimeString(),
-          type: 'error'
-        }
-      ]);
-    } finally {
-      setIsExecuting(false);
-    }
-  };
+                    <button
+                        type="button"
+                        onClick={handlePasteClipboard}
+                        title="Paste from clipboard (Ctrl+V)"
+                        className="p-1.5 text-gray-400 hover:text-white hover:bg-gray-800 rounded transition-colors cursor-pointer"
+                    >
+                        <ClipboardPaste className="w-3.5 h-3.5" />
+                    </button>
 
-  const handleAnalyzeOutput = async () => {
-    if (!investigationId || !lastSuccessfulOutput || isAnalyzingOutput) return;
-    try {
-      setIsAnalyzingOutput(true);
-      if (onAnalyzeOutput) {
-        onAnalyzeOutput(lastSuccessfulOutput);
-      } else {
-        await OsintService.analyzeDeepInvestigationOutput(investigationId, {
-          toolName: lastSuccessfulOutput.tool,
-          command: lastSuccessfulOutput.command,
-          output: lastSuccessfulOutput.output,
-          findingId,
-          findingTitle,
-        });
-        setLastSuccessfulOutput(null);
-        setCurrentInput('');
-        navigate(`/investigations/${investigationId}`);
-      }
-    } catch (err: any) {
-      console.error('Analyze output error:', err);
-      alert(err?.response?.data?.message || err?.message || 'Failed to transfer output to investigation.');
-    } finally {
-      setIsAnalyzingOutput(false);
-    }
-  };
+                    <button
+                        type="button"
+                        onClick={handleClearTerminal}
+                        title="Clear terminal (Ctrl+L)"
+                        className="p-1.5 text-gray-400 hover:text-white hover:bg-gray-800 rounded transition-colors cursor-pointer"
+                    >
+                        <Trash2 className="w-3.5 h-3.5" />
+                    </button>
 
-  // Explicit user action to prefill the default lab command
-  const handleInsertDefaultCommand = () => {
-    setCurrentInput(defaultCommand);
-    inputRef.current?.focus();
-  };
+                    <button
+                        type="button"
+                        onClick={handleResetSession}
+                        title="Reset terminal session"
+                        className="p-1.5 text-gray-400 hover:text-amber-300 hover:bg-gray-800 rounded transition-colors cursor-pointer"
+                    >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                    </button>
+                </div>
+            </div>
 
-  // --------------------------------------------------
-  // UI
-  // --------------------------------------------------
-  return (
-    <div className="liquid-glass rounded-xl overflow-hidden border border-[#00ff99]/30 shadow-[0_0_30px_rgba(0,255,153,0.2)] flex flex-col h-full min-h-[420px]">
-      {/* Terminal Header */}
-      <div className="bg-[#052d1d]/80 px-4 py-2.5 border-b border-[#00ff99]/20 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="flex gap-1.5">
-            <span className="w-3 h-3 rounded-full bg-rose-500/80" />
-            <span className="w-3 h-3 rounded-full bg-amber-500/80" />
-            <span className="w-3 h-3 rounded-full bg-[#00ff99]/80" />
-          </div>
-
-          <span className="text-xs font-mono font-bold text-[#00ff99] ml-2 flex items-center gap-1.5">
-            <TerminalIcon size={14} />
-            root@forenx-terminal:~
-            {practiceTool && (
-              <span className="text-[10px] text-slate-400 font-normal">
-                [{practiceTool}]
-              </span>
-            )}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={handleInsertDefaultCommand}
-            title="Insert default lab command into input"
-            className="text-[11px] font-mono text-slate-400 hover:text-[#00ff99] flex items-center gap-1 transition-colors cursor-pointer"
-            disabled={isExecuting}
-          >
-            <HelpCircle size={12} />
-            Default Cmd
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setHistory([])}
-            className="text-xs font-mono text-slate-400 hover:text-[#00ff99] flex items-center gap-1 transition-colors cursor-pointer"
-            disabled={isExecuting}
-          >
-            <RefreshCw size={12} />
-            Clear
-          </button>
-        </div>
-      </div>
-
-      {/* Terminal Output */}
-      <div className="flex-1 p-4 overflow-y-auto bg-black/90 font-mono text-xs space-y-3">
-        {history.map((item, index) => (
-          <div
-            key={index}
-            className="space-y-1"
-          >
-            {item.command && (
-              <div className="flex items-center gap-2 text-slate-400">
-                <span className="text-[#00ff99] font-bold">
-                  $
-                </span>
-                <span className="text-white font-bold">
-                  {item.command}
-                </span>
-                <span className="text-[10px] text-slate-600 ml-auto">
-                  {item.timestamp}
-                </span>
-              </div>
+            {/* Deep Investigation AI Analyze Output Banner */}
+            {investigationId && lastSuccessfulOutput && (
+                <div className="bg-indigo-950/70 border-b border-indigo-500/30 px-4 py-2.5 flex items-center justify-between gap-4 shrink-0">
+                    <div className="flex items-center gap-2 text-xs text-indigo-200 min-w-0">
+                        <Sparkles className="w-4 h-4 text-indigo-400 shrink-0" />
+                        <span className="truncate">
+                            Captured <span className="font-semibold text-white">{lastSuccessfulOutput.tool}</span> output
+                            {findingTitle ? ` for "${findingTitle}"` : ''}
+                            {findingId ? ` (${findingId})` : ''}
+                        </span>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={handleAnalyzeOutput}
+                        disabled={isAnalyzing}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold rounded-md transition-colors shrink-0 cursor-pointer"
+                    >
+                        {isAnalyzing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                        {isAnalyzing ? 'Analyzing...' : 'ANALYZE OUTPUT'}
+                    </button>
+                </div>
             )}
 
-            <pre
-              className={`p-2.5 rounded bg-white/5 border whitespace-pre-wrap leading-relaxed ${
-                item.type === 'success'
-                  ? 'text-[#17ff88] border-[#00ff99]/20'
-                  : item.type === 'error'
-                  ? 'text-rose-400 border-rose-500/20'
-                  : 'text-slate-300 border-white/5'
-              }`}
-            >
-              {item.output}
-            </pre>
-          </div>
-        ))}
+            {analyzeError && (
+                <div className="bg-red-950/70 border-b border-red-500/30 px-4 py-2 flex items-center gap-2 text-xs text-red-200 shrink-0">
+                    <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+                    <span>{analyzeError}</span>
+                </div>
+            )}
 
-        {isExecuting && (
-          <div className="text-[#00ff99] animate-pulse">
-            Running reconnaissance...
-          </div>
-        )}
-
-        <div ref={bottomRef} />
-      </div>
-
-      {/* DEEP INVESTIGATION CAPTURED OUTPUT ACTION BANNER */}
-      {lastSuccessfulOutput && investigationId && (
-        <div className="bg-[#031d13] border-t border-[#00ff99]/40 p-3 px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_0_25px_rgba(0,255,153,0.25)]">
-          <div className="space-y-0.5 font-mono text-xs">
-            <span className="text-[#00ff99] font-bold uppercase flex items-center gap-1.5">
-              <Sparkles size={14} />
-              REAL OUTPUT CAPTURED FROM [{lastSuccessfulOutput.command}]
-            </span>
-            <p className="text-[11px] text-slate-300">
-              Verified CLI output is ready. Click below to transfer this output into the AI Investigation Mentor.
-            </p>
-          </div>
-          <GlowButton
-            type="button"
-            variant="green"
-            onClick={handleAnalyzeOutput}
-            disabled={isAnalyzingOutput}
-            icon={isAnalyzingOutput ? <RefreshCw size={13} className="animate-spin" /> : <Sparkles size={13} />}
-            className="!py-2 !px-4 text-xs font-mono uppercase font-bold tracking-wider whitespace-nowrap shadow-[0_0_15px_rgba(0,255,153,0.3)]"
-          >
-            {isAnalyzingOutput ? 'Transferring Output...' : '[ ANALYZE OUTPUT ]'}
-          </GlowButton>
+            {/* xterm.js Viewport */}
+            <div
+                ref={containerRef}
+                onClick={() => termRef.current?.focus()}
+                className="flex-1 min-h-0 w-full p-2.5 bg-[#0d1117] overflow-hidden cursor-text"
+            />
         </div>
-      )}
-
-      {/* Terminal Input */}
-      <form
-        onSubmit={handleCommand}
-        className="bg-black border-t border-[#00ff99]/30 p-3 flex items-center gap-2"
-      >
-        <span className="text-[#00ff99] font-mono font-bold text-sm">
-          $
-        </span>
-
-        <input
-          ref={inputRef}
-          type="text"
-          value={currentInput}
-          onChange={e => setCurrentInput(e.target.value)}
-          disabled={isExecuting}
-          placeholder={`Try: ${defaultCommand}`}
-          className="flex-1 bg-transparent text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none"
-        />
-
-        <GlowButton
-          type="submit"
-          variant="primary"
-          icon={<Play size={12} />}
-          className="!py-1 !px-3 !text-xs"
-          disabled={isExecuting}
-        >
-          {isExecuting ? 'Running...' : 'Exec'}
-        </GlowButton>
-      </form>
-    </div>
-  );
+    );
 };
 
 export default InteractiveTerminal;

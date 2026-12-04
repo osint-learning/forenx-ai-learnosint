@@ -1407,12 +1407,26 @@ const tools = [
     whenToUse:
       "Use for cross-engine validation and privacy-conscious searching.",
     difficulty: "Beginner",
-    syntax: "keyword or advanced search query",
-    installation: "No installation required.",
-    commands: [],
+    syntax: "ddgr [OPTIONS] <query>",
+    installation: "pip install ddgr (or sudo apt install -y ddgr on Debian/Ubuntu)",
+    commands: [
+      {
+        command: "ddgr example.com",
+        description: "Search DuckDuckGo from the Linux terminal using ddgr"
+      },
+      {
+        command: "ddgr -n 5 example.com",
+        description: "Limit DuckDuckGo CLI output to 5 search results"
+      },
+      {
+        command: "ddgr --json example.com",
+        description: "Return DuckDuckGo search results in structured JSON format"
+      }
+    ],
     examples: [
-      "\"exact phrase\"",
-      "site:example.com report"
+      "ddgr example.com",
+      "ddgr -n 5 example.com",
+      "ddgr --json example.com"
     ],
     sampleOutput: "Ranked search results.",
     outputExplanation:
