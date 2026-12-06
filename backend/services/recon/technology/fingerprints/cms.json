@@ -1,1 +1,233 @@
-[]
+[
+  {
+    "name": "WordPress",
+    "category": "CMS",
+    "type": "html",
+    "regex": "(?:/wp-content/(?:themes|plugins|uploads)/|/wp-includes/js/)",
+    "signalStrength": "strong",
+    "signalLabel": "WordPress asset path",
+    "versionRegex": "(?:wp-includes|wp-content)[^\"'\\s>]*\\?ver=(\\d+(?:\\.\\d+){1,3})"
+  },
+  {
+    "name": "WordPress",
+    "category": "CMS",
+    "type": "meta",
+    "metaName": "generator",
+    "regex": "^WordPress(?:\\s+([\\d.]+))?",
+    "signalStrength": "strong",
+    "signalLabel": "Generator metadata",
+    "versionRegex": "WordPress\\s+v?(\\d+(?:\\.\\d+){1,3})"
+  },
+  {
+    "name": "WordPress",
+    "category": "CMS",
+    "type": "header",
+    "header": "x-pingback",
+    "pattern": "xmlrpc.php",
+    "signalStrength": "strong",
+    "signalLabel": "X-Pingback header"
+  },
+  {
+    "name": "WordPress",
+    "category": "CMS",
+    "type": "header",
+    "header": "link",
+    "pattern": "api.w.org",
+    "signalStrength": "strong",
+    "signalLabel": "WordPress REST API Link header"
+  },
+  {
+    "name": "Drupal",
+    "category": "CMS",
+    "type": "meta",
+    "metaName": "generator",
+    "regex": "^Drupal(?:\\s+([\\d.]+))?",
+    "signalStrength": "strong",
+    "signalLabel": "Generator metadata",
+    "versionRegex": "Drupal\\s+v?(\\d+(?:\\.\\d+){0,3})"
+  },
+  {
+    "name": "Drupal",
+    "category": "CMS",
+    "type": "header",
+    "header": "x-generator",
+    "pattern": "Drupal",
+    "signalStrength": "strong",
+    "signalLabel": "X-Generator header",
+    "versionRegex": "Drupal\\s+v?(\\d+(?:\\.\\d+){0,3})"
+  },
+  {
+    "name": "Drupal",
+    "category": "CMS",
+    "type": "header",
+    "header": "x-drupal-cache",
+    "pattern": "",
+    "signalStrength": "strong",
+    "signalLabel": "X-Drupal-Cache header"
+  },
+  {
+    "name": "Drupal",
+    "category": "CMS",
+    "type": "script",
+    "regex": "(?:/sites/(?:default|all)/|/core/misc/drupal\\.js|drupalSettings)",
+    "signalStrength": "strong",
+    "signalLabel": "Drupal core script/path"
+  },
+  {
+    "name": "Joomla",
+    "category": "CMS",
+    "type": "meta",
+    "metaName": "generator",
+    "regex": "Joomla!",
+    "signalStrength": "strong",
+    "signalLabel": "Generator metadata",
+    "versionRegex": "Joomla!\\s+v?(\\d+(?:\\.\\d+){0,3})"
+  },
+  {
+    "name": "Joomla",
+    "category": "CMS",
+    "type": "script",
+    "regex": "(?:/media/system/js/(?:core|mootools)|/media/jui/js/)",
+    "signalStrength": "strong",
+    "signalLabel": "Joomla media asset path"
+  },
+  {
+    "name": "Magento",
+    "category": "CMS",
+    "type": "html",
+    "regex": "(?:text/x-magento-init|/static/version\\d+/frontend/|Mage\\.Cookies)",
+    "signalStrength": "strong",
+    "signalLabel": "Magento frontend script/init"
+  },
+  {
+    "name": "Magento",
+    "category": "CMS",
+    "type": "header",
+    "header": "x-magento-vary",
+    "pattern": "",
+    "signalStrength": "strong",
+    "signalLabel": "X-Magento-Vary header"
+  },
+  {
+    "name": "Shopify",
+    "category": "CMS",
+    "type": "header",
+    "header": "x-shopify-stage",
+    "pattern": "",
+    "signalStrength": "strong",
+    "signalLabel": "X-Shopify-Stage header"
+  },
+  {
+    "name": "Shopify",
+    "category": "CMS",
+    "type": "script",
+    "regex": "cdn\\.shopify\\.com/",
+    "signalStrength": "strong",
+    "signalLabel": "Shopify CDN asset"
+  },
+  {
+    "name": "Shopify",
+    "category": "CMS",
+    "type": "html",
+    "regex": "Shopify\\.theme\\s*=|window\\.Shopify",
+    "signalStrength": "strong",
+    "signalLabel": "Shopify global object"
+  },
+  {
+    "name": "Ghost",
+    "category": "CMS",
+    "type": "meta",
+    "metaName": "generator",
+    "regex": "^Ghost(?:\\s+([\\d.]+))?",
+    "signalStrength": "strong",
+    "signalLabel": "Generator metadata",
+    "versionRegex": "Ghost\\s+v?(\\d+(?:\\.\\d+){1,3})"
+  },
+  {
+    "name": "Ghost",
+    "category": "CMS",
+    "type": "header",
+    "header": "x-ghost-cache-status",
+    "pattern": "",
+    "signalStrength": "strong",
+    "signalLabel": "X-Ghost-Cache-Status header"
+  },
+  {
+    "name": "Wix",
+    "category": "CMS",
+    "type": "meta",
+    "metaName": "generator",
+    "regex": "Wix\\.com Website Builder",
+    "signalStrength": "strong",
+    "signalLabel": "Generator metadata"
+  },
+  {
+    "name": "Wix",
+    "category": "CMS",
+    "type": "header",
+    "header": "x-wix-request-id",
+    "pattern": "",
+    "signalStrength": "strong",
+    "signalLabel": "X-Wix-Request-Id header"
+  },
+  {
+    "name": "Wix",
+    "category": "CMS",
+    "type": "script",
+    "regex": "static\\.parastorage\\.com/",
+    "signalStrength": "strong",
+    "signalLabel": "Wix static asset CDN"
+  },
+  {
+    "name": "Squarespace",
+    "category": "CMS",
+    "type": "html",
+    "regex": "Static\\.SQUARESPACE_CONTEXT|squarespace-cdn\\.com/",
+    "signalStrength": "strong",
+    "signalLabel": "Squarespace context/CDN"
+  },
+  {
+    "name": "Squarespace",
+    "category": "CMS",
+    "type": "header",
+    "header": "x-contextid",
+    "pattern": "",
+    "signalStrength": "weak",
+    "signalLabel": "X-ContextId header"
+  },
+  {
+    "name": "Webflow",
+    "category": "CMS",
+    "type": "meta",
+    "metaName": "generator",
+    "regex": "^Webflow$",
+    "signalStrength": "strong",
+    "signalLabel": "Generator metadata"
+  },
+  {
+    "name": "Webflow",
+    "category": "CMS",
+    "type": "html",
+    "regex": "data-wf-domain=|data-wf-page=|assets\\.website-files\\.com/|cdn\\.prod\\.website-files\\.com/",
+    "signalStrength": "strong",
+    "signalLabel": "Webflow DOM/asset signature"
+  },
+  {
+    "name": "TYPO3",
+    "category": "CMS",
+    "type": "meta",
+    "metaName": "generator",
+    "regex": "TYPO3\\s+CMS",
+    "signalStrength": "strong",
+    "signalLabel": "Generator metadata",
+    "versionRegex": "TYPO3\\s+CMS\\s+v?(\\d+(?:\\.\\d+){0,3})"
+  },
+  {
+    "name": "TYPO3",
+    "category": "CMS",
+    "type": "html",
+    "regex": "typo3temp/|typo3conf/ext/",
+    "signalStrength": "strong",
+    "signalLabel": "TYPO3 asset path"
+  }
+]

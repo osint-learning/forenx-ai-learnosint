@@ -346,9 +346,11 @@ async resetLabProgress(
     requireToken("Please login before running Recon Engine.");
 
     try {
-      const response = await apiClient.post("/recon/fullscan", {
-        domain: target,
-      });
+      const response = await apiClient.post(
+        "/recon/fullscan",
+        { domain: target },
+        { timeout: 45000 }
+      );
 
       return response.data.data;
     } catch (error: any) {
@@ -549,6 +551,78 @@ async resetLabProgress(
     requireToken("Please login to get report.");
     const response = await apiClient.get("/investigations/" + id + "/report");
     return response.data.report;
+  },
+
+  async runOsintCorrelation(id: string, manualEvidence?: any[]): Promise<any> {
+    requireToken("Please login to run OSINT correlation.");
+    const response = await apiClient.post(`/investigations/${id}/correlate`, {
+      manualEvidence: manualEvidence || [],
+    });
+    return response.data?.data;
+  },
+
+  async getOsintCorrelations(id: string): Promise<any> {
+    requireToken("Please login to fetch OSINT correlations.");
+    const response = await apiClient.get(`/investigations/${id}/correlations`);
+    return response.data?.data;
+  },
+
+  async getOsintCorrelatedFindings(id: string): Promise<any[]> {
+    requireToken("Please login to fetch correlated findings.");
+    const response = await apiClient.get(`/investigations/${id}/correlated-findings`);
+    return response.data?.data || [];
+  },
+
+  async getOsintEntities(id: string): Promise<any[]> {
+    requireToken("Please login to fetch investigation entities.");
+    const response = await apiClient.get(`/investigations/${id}/entities`);
+    return response.data?.data || [];
+  },
+
+  async assessInvestigationRisk(id: string, options?: { weights?: any; manualFindings?: any[] }): Promise<any> {
+    requireToken("Please login to assess investigation risk.");
+    const response = await apiClient.post(`/investigations/${id}/assess-risk`, options || {});
+    return response.data?.data;
+  },
+
+  async getCustomRiskAssessment(id: string): Promise<any> {
+    requireToken("Please login to fetch risk assessment.");
+    const response = await apiClient.get(`/investigations/${id}/risk-assessment`);
+    return response.data?.data;
+  },
+
+  async getRiskFindings(id: string): Promise<any[]> {
+    requireToken("Please login to fetch risk findings.");
+    const response = await apiClient.get(`/investigations/${id}/risk-findings`);
+    return response.data?.data || [];
+  },
+
+  async getRiskSummary(id: string): Promise<any> {
+    requireToken("Please login to fetch risk summary.");
+    const response = await apiClient.get(`/investigations/${id}/risk-summary`);
+    return response.data?.data;
+  },
+
+  async generateCorrelatedFindings(id: string): Promise<any> {
+    requireToken("Please login to generate correlated findings.");
+    const response = await apiClient.post(`/investigations/${id}/generate-findings`, {});
+    return response.data;
+  },
+
+  async getAdvancedCorrelatedFindings(id: string, filters?: { category?: string; severity?: string }): Promise<any[]> {
+    requireToken("Please login to fetch correlated findings.");
+    const params = new URLSearchParams();
+    if (filters?.category && filters.category !== "All") params.set("category", filters.category);
+    if (filters?.severity && filters.severity !== "All") params.set("severity", filters.severity);
+    const qs = params.toString() ? `?${params.toString()}` : "";
+    const response = await apiClient.get(`/investigations/${id}/correlated-findings${qs}`);
+    return response.data?.data || [];
+  },
+
+  async getAttackSurfaceMap(id: string): Promise<any> {
+    requireToken("Please login to fetch attack surface map.");
+    const response = await apiClient.get(`/investigations/${id}/attack-surface`);
+    return response.data?.data;
   },
 
   // ============================================================

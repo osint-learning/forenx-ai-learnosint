@@ -39,6 +39,24 @@ const {
     createReport,
     getReport
 } = require("../controllers/investigationAiController");
+const {
+    runOsintCorrelation,
+    getOsintCorrelations,
+    getOsintEntities,
+} = require("../controllers/investigationCorrelationController");
+const {
+    generateFindingsEndpoint,
+    getAdvancedCorrelatedFindings,
+    getCorrelatedFindingById,
+    getAttackSurfaceEndpoint,
+} = require("../controllers/investigationFindingsController");
+const {
+    assessInvestigationRiskEndpoint,
+    getCustomRiskAssessment,
+    getRiskFindings,
+    getRiskSummary,
+    getRiskAssessmentById,
+} = require("../controllers/investigationRiskController");
 const { protect } = require("../middleware/authMiddleware");
 
 // Reports list for Dashboard & Reports page
@@ -95,6 +113,24 @@ router.post("/:id/findings", protect, addFinding);
 router.delete("/:id/findings/:findingId", protect, deleteFinding);
 router.post("/:id/findings/correlate", protect, correlateFindings);
 router.get("/:id/findings", protect, getFindings);
+
+// Phase 2 - Task 1: Investigation OSINT Correlation Engine endpoints
+router.post("/:id/correlate", protect, runOsintCorrelation);
+router.get("/:id/correlations", protect, getOsintCorrelations);
+router.get("/:id/entities", protect, getOsintEntities);
+
+// Phase 2 - Task 3: Advanced Correlated Findings & Attack Surface Mapping endpoints
+router.post("/:id/generate-findings", protect, generateFindingsEndpoint);
+router.get("/:id/correlated-findings", protect, getAdvancedCorrelatedFindings);
+router.get("/:id/correlated-findings/:findingId", protect, getCorrelatedFindingById);
+router.get("/:id/attack-surface", protect, getAttackSurfaceEndpoint);
+
+// Phase 2 - Task 2: Custom Risk Scoring Engine endpoints
+router.post("/:id/assess-risk", protect, assessInvestigationRiskEndpoint);
+router.get("/:id/risk-assessment", protect, getCustomRiskAssessment);
+router.get("/:id/risk-findings", protect, getRiskFindings);
+router.get("/:id/risk-summary", protect, getRiskSummary);
+router.get("/:id/risk-assessment/:assessmentId", protect, getRiskAssessmentById);
 
 // Phase 7: Student Evaluation endpoints
 router.post("/:id/actions/log", protect, logStudentAction);

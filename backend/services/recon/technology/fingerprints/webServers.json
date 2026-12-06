@@ -3,30 +3,85 @@
     "name": "Google Web Server",
     "category": "Web Server",
     "type": "header",
-    "pattern": "gws"
+    "header": "server",
+    "regex": "^gws$",
+    "signalStrength": "strong",
+    "signalLabel": "Server header"
   },
   {
     "name": "Apache",
     "category": "Web Server",
     "type": "header",
-    "pattern": "apache"
+    "header": "server",
+    "regex": "\\bApache(?:/([\\d.]+))?",
+    "signalStrength": "strong",
+    "signalLabel": "Server header",
+    "versionRegex": "Apache/(\\d+(?:\\.\\d+){1,3})"
   },
   {
     "name": "Nginx",
     "category": "Web Server",
     "type": "header",
-    "pattern": "nginx"
+    "header": "server",
+    "regex": "\\bnginx(?:/([\\d.]+))?",
+    "signalStrength": "strong",
+    "signalLabel": "Server header",
+    "versionRegex": "nginx/(\\d+(?:\\.\\d+){1,3})"
   },
   {
     "name": "Microsoft IIS",
     "category": "Web Server",
     "type": "header",
-    "pattern": "iis"
+    "header": "server",
+    "regex": "Microsoft-IIS(?:/([\\d.]+))?",
+    "signalStrength": "strong",
+    "signalLabel": "Server header",
+    "versionRegex": "Microsoft-IIS/(\\d+(?:\\.\\d+){0,3})"
+  },
+  {
+    "name": "Caddy",
+    "category": "Web Server",
+    "type": "header",
+    "header": "server",
+    "regex": "^Caddy$",
+    "signalStrength": "strong",
+    "signalLabel": "Server header"
   },
   {
     "name": "LiteSpeed",
     "category": "Web Server",
     "type": "header",
-    "pattern": "litespeed"
+    "header": "server",
+    "regex": "LiteSpeed",
+    "signalStrength": "strong",
+    "signalLabel": "Server header"
+  },
+  {
+    "name": "OpenResty",
+    "category": "Web Server",
+    "type": "header",
+    "header": "server",
+    "regex": "openresty(?:/([\\d.]+))?",
+    "signalStrength": "strong",
+    "signalLabel": "Server header",
+    "versionRegex": "openresty/(\\d+(?:\\.\\d+){1,3})"
+  },
+  {
+    "name": "HAProxy",
+    "category": "Web Server",
+    "type": "header",
+    "header": "server",
+    "regex": "HAProxy",
+    "signalStrength": "strong",
+    "signalLabel": "Server header"
+  },
+  {
+    "name": "Traefik",
+    "category": "Web Server",
+    "type": "header",
+    "header": "server",
+    "regex": "Traefik",
+    "signalStrength": "strong",
+    "signalLabel": "Server header"
   }
 ]

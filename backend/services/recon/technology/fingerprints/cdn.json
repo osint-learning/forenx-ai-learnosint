@@ -1,1 +1,182 @@
-[]
+[
+  {
+    "name": "Cloudflare",
+    "category": "CDN",
+    "type": "header",
+    "header": "server",
+    "regex": "^cloudflare$",
+    "signalStrength": "strong",
+    "signalLabel": "Server: cloudflare header"
+  },
+  {
+    "name": "Cloudflare",
+    "category": "CDN",
+    "type": "header",
+    "header": "cf-ray",
+    "pattern": "",
+    "signalStrength": "strong",
+    "signalLabel": "CF-Ray header"
+  },
+  {
+    "name": "Cloudflare",
+    "category": "CDN",
+    "type": "header",
+    "header": "cf-cache-status",
+    "pattern": "",
+    "signalStrength": "strong",
+    "signalLabel": "CF-Cache-Status header"
+  },
+  {
+    "name": "Amazon CloudFront",
+    "category": "CDN",
+    "type": "header",
+    "header": "x-amz-cf-id",
+    "pattern": "",
+    "signalStrength": "strong",
+    "signalLabel": "X-Amz-Cf-Id header"
+  },
+  {
+    "name": "Amazon CloudFront",
+    "category": "CDN",
+    "type": "header",
+    "header": "x-amz-cf-pop",
+    "pattern": "",
+    "signalStrength": "strong",
+    "signalLabel": "X-Amz-Cf-Pop header"
+  },
+  {
+    "name": "Amazon CloudFront",
+    "category": "CDN",
+    "type": "header",
+    "header": "via",
+    "regex": "CloudFront",
+    "signalStrength": "strong",
+    "signalLabel": "Via CloudFront header"
+  },
+  {
+    "name": "Fastly",
+    "category": "CDN",
+    "type": "header",
+    "header": "x-fastly-request-id",
+    "pattern": "",
+    "signalStrength": "strong",
+    "signalLabel": "X-Fastly-Request-Id header"
+  },
+  {
+    "name": "Fastly",
+    "category": "CDN",
+    "type": "header",
+    "header": "x-served-by",
+    "regex": "^cache-",
+    "signalStrength": "medium",
+    "signalLabel": "Fastly cache node X-Served-By header"
+  },
+  {
+    "name": "Akamai",
+    "category": "CDN",
+    "type": "header",
+    "header": "x-akamai-transformed",
+    "pattern": "",
+    "signalStrength": "strong",
+    "signalLabel": "X-Akamai-Transformed header"
+  },
+  {
+    "name": "Akamai",
+    "category": "CDN",
+    "type": "header",
+    "header": "server",
+    "regex": "AkamaiGHost",
+    "signalStrength": "strong",
+    "signalLabel": "Server: AkamaiGHost header"
+  },
+  {
+    "name": "Vercel",
+    "category": "Hosting",
+    "type": "header",
+    "header": "x-vercel-id",
+    "pattern": "",
+    "signalStrength": "strong",
+    "signalLabel": "X-Vercel-Id header"
+  },
+  {
+    "name": "Vercel",
+    "category": "Hosting",
+    "type": "header",
+    "header": "server",
+    "regex": "^Vercel$",
+    "signalStrength": "strong",
+    "signalLabel": "Server: Vercel header"
+  },
+  {
+    "name": "Netlify",
+    "category": "Hosting",
+    "type": "header",
+    "header": "x-nf-request-id",
+    "pattern": "",
+    "signalStrength": "strong",
+    "signalLabel": "X-NF-Request-Id header"
+  },
+  {
+    "name": "Netlify",
+    "category": "Hosting",
+    "type": "header",
+    "header": "server",
+    "regex": "^Netlify$",
+    "signalStrength": "strong",
+    "signalLabel": "Server: Netlify header"
+  },
+  {
+    "name": "Google Cloud",
+    "category": "CDN",
+    "type": "header",
+    "header": "via",
+    "regex": "1\\.1 google",
+    "signalStrength": "strong",
+    "signalLabel": "Via Google Cloud proxy header"
+  },
+  {
+    "name": "Google Cloud",
+    "category": "CDN",
+    "type": "header",
+    "header": "server",
+    "regex": "Google Frontend",
+    "signalStrength": "strong",
+    "signalLabel": "Google Frontend Server header"
+  },
+  {
+    "name": "AWS",
+    "category": "CDN",
+    "type": "header",
+    "header": "x-amz-request-id",
+    "pattern": "",
+    "signalStrength": "strong",
+    "signalLabel": "X-Amz-Request-Id header"
+  },
+  {
+    "name": "AWS",
+    "category": "CDN",
+    "type": "header",
+    "header": "server",
+    "regex": "^AmazonS3$|^awselb/",
+    "signalStrength": "strong",
+    "signalLabel": "AWS S3/ELB Server header"
+  },
+  {
+    "name": "Azure",
+    "category": "CDN",
+    "type": "header",
+    "header": "x-azure-ref",
+    "pattern": "",
+    "signalStrength": "strong",
+    "signalLabel": "X-Azure-Ref header"
+  },
+  {
+    "name": "Azure",
+    "category": "CDN",
+    "type": "header",
+    "header": "x-ms-request-id",
+    "pattern": "",
+    "signalStrength": "strong",
+    "signalLabel": "X-Ms-Request-Id header"
+  }
+]

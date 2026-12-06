@@ -1,1 +1,179 @@
-[]
+[
+  {
+    "name": "Express.js",
+    "category": "Backend Framework",
+    "type": "header",
+    "header": "x-powered-by",
+    "regex": "^Express$",
+    "signalStrength": "strong",
+    "signalLabel": "X-Powered-By header"
+  },
+  {
+    "name": "NestJS",
+    "category": "Backend Framework",
+    "type": "header",
+    "header": "x-powered-by",
+    "regex": "NestJS",
+    "signalStrength": "strong",
+    "signalLabel": "X-Powered-By header"
+  },
+  {
+    "name": "Django",
+    "category": "Backend Framework",
+    "type": "cookie",
+    "regex": "^csrftoken=",
+    "signalStrength": "medium",
+    "signalLabel": "Django CSRF cookie"
+  },
+  {
+    "name": "Django",
+    "category": "Backend Framework",
+    "type": "html",
+    "regex": "name=\"csrfmiddlewaretoken\"",
+    "signalStrength": "strong",
+    "signalLabel": "Django CSRF middleware hidden input"
+  },
+  {
+    "name": "Flask",
+    "category": "Backend Framework",
+    "type": "header",
+    "header": "server",
+    "regex": "Werkzeug(?:/([\\d.]+))?",
+    "signalStrength": "strong",
+    "signalLabel": "Werkzeug/Flask Server header",
+    "versionRegex": "Werkzeug/(\\d+(?:\\.\\d+){1,3})"
+  },
+  {
+    "name": "FastAPI",
+    "category": "Backend Framework",
+    "type": "html",
+    "regex": "SwaggerUIBundle|openapi\\.json",
+    "signalStrength": "weak",
+    "ambiguous": true,
+    "signalLabel": "OpenAPI/Swagger documentation reference"
+  },
+  {
+    "name": "FastAPI",
+    "category": "Backend Framework",
+    "type": "header",
+    "header": "server",
+    "regex": "^uvicorn$",
+    "signalStrength": "medium",
+    "signalLabel": "Uvicorn ASGI server header"
+  },
+  {
+    "name": "Laravel",
+    "category": "Backend Framework",
+    "type": "cookie",
+    "regex": "^laravel_session=|^XSRF-TOKEN=",
+    "signalStrength": "medium",
+    "signalLabel": "Laravel session/XSRF cookie"
+  },
+  {
+    "name": "Laravel",
+    "category": "Backend Framework",
+    "type": "html",
+    "regex": "<meta[^>]+name=\"csrf-token\"[^>]+content=\"[A-Za-z0-9+/=]{20,}\"",
+    "signalStrength": "weak",
+    "ambiguous": true,
+    "signalLabel": "CSRF meta token"
+  },
+  {
+    "name": "Symfony",
+    "category": "Backend Framework",
+    "type": "header",
+    "header": "x-debug-token",
+    "pattern": "",
+    "signalStrength": "strong",
+    "signalLabel": "Symfony X-Debug-Token header"
+  },
+  {
+    "name": "Symfony",
+    "category": "Backend Framework",
+    "type": "cookie",
+    "regex": "^sf_redirect=",
+    "signalStrength": "strong",
+    "signalLabel": "Symfony redirect cookie"
+  },
+  {
+    "name": "Ruby on Rails",
+    "category": "Backend Framework",
+    "type": "meta",
+    "metaName": "csrf-param",
+    "regex": "^authenticity_token$",
+    "signalStrength": "strong",
+    "signalLabel": "Rails authenticity_token meta"
+  },
+  {
+    "name": "Ruby on Rails",
+    "category": "Backend Framework",
+    "type": "header",
+    "header": "x-runtime",
+    "regex": "^\\d+\\.\\d+$",
+    "signalStrength": "weak",
+    "signalLabel": "Rails X-Runtime header"
+  },
+  {
+    "name": "Spring Boot",
+    "category": "Backend Framework",
+    "type": "cookie",
+    "regex": "^JSESSIONID=",
+    "signalStrength": "weak",
+    "ambiguous": true,
+    "signalLabel": "Java servlet JSESSIONID cookie"
+  },
+  {
+    "name": "Spring Boot",
+    "category": "Backend Framework",
+    "type": "header",
+    "header": "x-application-context",
+    "pattern": "",
+    "signalStrength": "strong",
+    "signalLabel": "Spring X-Application-Context header"
+  },
+  {
+    "name": "ASP.NET Core",
+    "category": "Backend Framework",
+    "type": "header",
+    "header": "x-powered-by",
+    "regex": "ASP\\.NET",
+    "signalStrength": "strong",
+    "signalLabel": "X-Powered-By ASP.NET header"
+  },
+  {
+    "name": "ASP.NET Core",
+    "category": "Backend Framework",
+    "type": "cookie",
+    "regex": "^\\.AspNetCore\\.",
+    "signalStrength": "strong",
+    "signalLabel": "ASP.NET Core cookie prefix"
+  },
+  {
+    "name": "ASP.NET Core",
+    "category": "Backend Framework",
+    "type": "header",
+    "header": "x-aspnet-version",
+    "regex": "\\d+\\.\\d+",
+    "signalStrength": "strong",
+    "signalLabel": "X-AspNet-Version header",
+    "versionRegex": "(\\d+(?:\\.\\d+){1,3})"
+  },
+  {
+    "name": "CodeIgniter",
+    "category": "Backend Framework",
+    "type": "cookie",
+    "regex": "^ci_session=",
+    "signalStrength": "strong",
+    "signalLabel": "CodeIgniter ci_session cookie"
+  },
+  {
+    "name": "PHP",
+    "category": "Backend Language",
+    "type": "header",
+    "header": "x-powered-by",
+    "regex": "PHP(?:/([\\d.]+))?",
+    "signalStrength": "strong",
+    "signalLabel": "X-Powered-By PHP header",
+    "versionRegex": "PHP/(\\d+(?:\\.\\d+){1,3})"
+  }
+]

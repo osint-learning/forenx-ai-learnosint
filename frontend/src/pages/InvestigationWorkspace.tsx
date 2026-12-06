@@ -5,6 +5,7 @@ import { GlowButton } from '../components/ui/GlowButton';
 import { Badge } from '../components/ui/Badge';
 import { InvestigationReportModal } from '../components/investigations/InvestigationReportModal';
 import { ReconnaissanceResultsViewer } from '../components/investigations/ReconnaissanceResultsViewer';
+import { AttackSurfaceGraph } from '../components/investigation/AttackSurfaceGraph';
 import { OsintService } from '../services/api';
 import type { InvestigationRecord } from '../types';
 import { cleanTerminalOutput } from '../utils/terminalOutputFormatter';
@@ -39,7 +40,28 @@ export const InvestigationWorkspace: React.FC = () => {
   const [error, setError] = useState<string>('');
 
   // Active side-panel tab
-  const [activeTab, setActiveTab] = useState<'mentor' | 'findings' | 'evidence' | 'tools' | 'timeline'>('mentor');
+  const [activeTab, setActiveTab] = useState<'mentor' | 'findings' | 'evidence' | 'tools' | 'timeline' | 'correlation' | 'risk' | 'correlated-findings' | 'attack-surface'>('mentor');
+  const [osintCorrelation, setOsintCorrelation] = useState<any>(null);
+  const [isLoadingCorrelation, setIsLoadingCorrelation] = useState<boolean>(false);
+  const [correlationError, setCorrelationError] = useState<string | null>(null);
+  const [expandedRelIds, setExpandedRelIds] = useState<Record<string, boolean>>({});
+  const [customRisk, setCustomRisk] = useState<any>(null);
+  const [isLoadingRisk, setIsLoadingRisk] = useState<boolean>(false);
+  const [riskError, setRiskError] = useState<string | null>(null);
+  const [riskCategoryFilter, setRiskCategoryFilter] = useState<string>('All');
+  const [riskSortOrder, setRiskSortOrder] = useState<'desc' | 'asc'>('desc');
+  const [expandedRiskIds, setExpandedRiskIds] = useState<Record<string, boolean>>({});
+  const [correlatedFindingsList, setCorrelatedFindingsList] = useState<any[] | null>(null);
+  const [isLoadingGenFindings, setIsLoadingGenFindings] = useState<boolean>(false);
+  const [genFindingsError, setGenFindingsError] = useState<string | null>(null);
+  const [cfSeverityFilter, setCfSeverityFilter] = useState<string>('All');
+  const [cfCategoryFilter, setCfCategoryFilter] = useState<string>('All');
+  const [cfConfidenceFilter, setCfConfidenceFilter] = useState<string>('All');
+  const [cfStatusFilter, setCfStatusFilter] = useState<string>('All');
+  const [expandedCfIds, setExpandedCfIds] = useState<Record<string, boolean>>({});
+  const [attackSurfaceData, setAttackSurfaceData] = useState<any>(null);
+  const [isLoadingAttackSurface, setIsLoadingAttackSurface] = useState<boolean>(false);
+  const [attackSurfaceError, setAttackSurfaceError] = useState<string | null>(null);
 
   // Student answer inputs & status
   const [studentAnswer, setStudentAnswer] = useState<string>('');
@@ -92,6 +114,10 @@ export const InvestigationWorkspace: React.FC = () => {
       setError('');
       const data = await OsintService.getInvestigationById(id);
       setInvestigation(data);
+      if ((data as any).osintCorrelation) setOsintCorrelation((data as any).osintCorrelation);
+      if ((data as any).customRiskAssessment) setCustomRisk((data as any).customRiskAssessment);
+      if ((data as any).generatedFindings?.findings) setCorrelatedFindingsList((data as any).generatedFindings.findings);
+      if ((data as any).attackSurfaceMap) setAttackSurfaceData((data as any).attackSurfaceMap);
 
       // Restore hint state if attempts exist
       if (data.answerAttempts && data.answerAttempts.length > 0) {
@@ -204,6 +230,72 @@ export const InvestigationWorkspace: React.FC = () => {
   };
 
   // --------------------------------------------------------------------------
+  const loadCorrelatedFindings = async (forceRegenerate = false) => {
+    if (!investigation?._id) return;
+    try {
+      setIsLoadingGenFindings(true);
+      setGenFindingsError(null);
+      if (forceRegenerate) {
+        const res = await OsintService.generateCorrelatedFindings(investigation._id);
+        setCorrelatedFindingsList(res?.data?.findings || []);
+        if (res?.attackSurface) setAttackSurfaceData(res.attackSurface);
+      } else {
+        const list = await OsintService.getAdvancedCorrelatedFindings(investigation._id);
+        setCorrelatedFindingsList(list);
+      }
+    } catch (err: any) {
+      setGenFindingsError(err?.message || 'Failed to load correlated findings.');
+    } finally {
+      setIsLoadingGenFindings(false);
+    }
+  };
+
+  const loadAttackSurface = async () => {
+    if (!investigation?._id) return;
+    try {
+      setIsLoadingAttackSurface(true);
+      setAttackSurfaceError(null);
+      const data = await OsintService.getAttackSurfaceMap(investigation._id);
+      setAttackSurfaceData(data);
+    } catch (err: any) {
+      setAttackSurfaceError(err?.message || 'Failed to load attack surface map.');
+    } finally {
+      setIsLoadingAttackSurface(false);
+    }
+  };
+
+  const loadCustomRisk = async (forceReassess = false) => {
+    if (!investigation?._id) return;
+    try {
+      setIsLoadingRisk(true);
+      setRiskError(null);
+      const data = forceReassess
+        ? await OsintService.assessInvestigationRisk(investigation._id)
+        : await OsintService.getCustomRiskAssessment(investigation._id);
+      setCustomRisk(data);
+    } catch (err: any) {
+      setRiskError(err?.message || 'Failed to load custom risk assessment.');
+    } finally {
+      setIsLoadingRisk(false);
+    }
+  };
+
+  const loadOsintCorrelation = async (forceRecompute = false) => {
+    if (!investigation?._id) return;
+    try {
+      setIsLoadingCorrelation(true);
+      setCorrelationError(null);
+      const data = forceRecompute
+        ? await OsintService.runOsintCorrelation(investigation._id)
+        : await OsintService.getOsintCorrelations(investigation._id);
+      setOsintCorrelation(data);
+    } catch (err: any) {
+      setCorrelationError(err?.message || 'Failed to load OSINT correlations.');
+    } finally {
+      setIsLoadingCorrelation(false);
+    }
+  };
+
   // MARK FINDING AS EVIDENCE (STUDENT EXPLICIT CONFIRMATION)
   // --------------------------------------------------------------------------
   const handleMarkEvidence = async () => {
@@ -1401,7 +1493,7 @@ export const InvestigationWorkspace: React.FC = () => {
         <div className="space-y-4">
           <GlassCard glow="cyan" className="p-4 border border-white/10 space-y-4">
             {/* Tab Selector Buttons */}
-            <div className="grid grid-cols-4 gap-1 border-b border-white/10 pb-3 text-[10px]">
+            <div className="flex flex-wrap gap-1 border-b border-white/10 pb-3 text-[10px]">
               <button
                 onClick={() => setActiveTab('findings')}
                 className={`py-1.5 px-1 rounded text-center transition-all cursor-pointer font-bold ${
@@ -1444,6 +1536,70 @@ export const InvestigationWorkspace: React.FC = () => {
                 }`}
               >
                 TIMELINE
+              </button>
+
+              <button
+                onClick={() => {
+                  setActiveTab('correlation');
+                  if (!osintCorrelation && !isLoadingCorrelation) {
+                    loadOsintCorrelation(false);
+                  }
+                }}
+                className={`py-1.5 px-1 rounded text-center transition-all cursor-pointer font-bold ${
+                  activeTab === 'correlation'
+                    ? 'bg-[#7efeff]/20 text-[#7efeff] border border-[#7efeff]/40'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                OSINT CORRELATION
+              </button>
+
+              <button
+                onClick={() => {
+                  setActiveTab('risk');
+                  if (!customRisk && !isLoadingRisk) {
+                    loadCustomRisk(false);
+                  }
+                }}
+                className={`py-1.5 px-2 rounded text-center transition-all cursor-pointer font-bold ${
+                  activeTab === 'risk'
+                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                RISK ASSESSMENT
+              </button>
+
+              <button
+                onClick={() => {
+                  setActiveTab('correlated-findings');
+                  if (correlatedFindingsList === null && !isLoadingGenFindings) {
+                    loadCorrelatedFindings(false);
+                  }
+                }}
+                className={`py-1.5 px-2 rounded text-center transition-all cursor-pointer font-bold ${
+                  activeTab === 'correlated-findings'
+                    ? 'bg-emerald-500/20 text-[#00ff99] border border-[#00ff99]/40'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                CORRELATED FINDINGS
+              </button>
+
+              <button
+                onClick={() => {
+                  setActiveTab('attack-surface');
+                  if (!attackSurfaceData && !isLoadingAttackSurface) {
+                    loadAttackSurface();
+                  }
+                }}
+                className={`py-1.5 px-2 rounded text-center transition-all cursor-pointer font-bold ${
+                  activeTab === 'attack-surface'
+                    ? 'bg-cyan-500/20 text-[#7efeff] border border-[#7efeff]/40'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                ATTACK SURFACE
               </button>
             </div>
 
@@ -1552,6 +1708,508 @@ export const InvestigationWorkspace: React.FC = () => {
                     <p className="text-[10px] text-slate-300">{ev.description}</p>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {/* TAB CONTENT: OSINT CORRELATION */}
+            {activeTab === 'correlation' && (
+              <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-mono uppercase text-[#7efeff] font-bold">
+                    OSINT Entity & Relationship Correlation
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => loadOsintCorrelation(true)}
+                    disabled={isLoadingCorrelation}
+                    className="text-[10px] px-2 py-1 rounded border border-[#7efeff]/40 text-[#7efeff] hover:bg-[#7efeff]/10 disabled:opacity-50 cursor-pointer"
+                  >
+                    {isLoadingCorrelation ? 'Correlating...' : 'Re-run Correlation'}
+                  </button>
+                </div>
+
+                {correlationError && (
+                  <div className="p-2.5 rounded bg-red-950/50 border border-red-500/40 text-red-200 text-[11px] font-mono">
+                    {correlationError}
+                  </div>
+                )}
+
+                {isLoadingCorrelation && !osintCorrelation && (
+                  <div className="py-8 text-center text-slate-400 font-mono text-[11px]">
+                    Extracting entities and building evidence-backed relationships...
+                  </div>
+                )}
+
+                {!isLoadingCorrelation && osintCorrelation && (
+                  <>
+                    {/* Summary Metrics */}
+                    <div className="grid grid-cols-3 gap-2 text-center font-mono">
+                      <div className="p-2 rounded bg-black/40 border border-white/10">
+                        <div className="text-sm font-bold text-white">{osintCorrelation.summary?.entityCount ?? 0}</div>
+                        <div className="text-[10px] text-slate-400">Entities</div>
+                      </div>
+                      <div className="p-2 rounded bg-black/40 border border-white/10">
+                        <div className="text-sm font-bold text-[#7efeff]">{osintCorrelation.summary?.relationshipCount ?? 0}</div>
+                        <div className="text-[10px] text-slate-400">Relationships</div>
+                      </div>
+                      <div className="p-2 rounded bg-black/40 border border-white/10">
+                        <div className="text-sm font-bold text-[#00ff99]">{osintCorrelation.summary?.correlatedFindingCount ?? 0}</div>
+                        <div className="text-[10px] text-slate-400">Correlated Findings</div>
+                      </div>
+                    </div>
+
+                    {/* Entity Categories */}
+                    {osintCorrelation.summary?.entityCategories && (
+                      <div className="flex flex-wrap gap-1">
+                        {Object.entries(osintCorrelation.summary.entityCategories).map(([cat, count]: [string, any]) => (
+                          <span key={cat} className="text-[10px] px-2 py-0.5 rounded bg-black/50 border border-white/10 text-slate-300 font-mono">
+                            {cat}: {count}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Correlated Findings */}
+                    {Array.isArray(osintCorrelation.correlatedFindings) && osintCorrelation.correlatedFindings.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="text-[10px] font-bold uppercase text-slate-400">Correlated Findings</div>
+                        {osintCorrelation.correlatedFindings.map((cf: any) => (
+                          <div key={cf.id} className="p-2.5 rounded bg-black/40 border border-[#00ff99]/30 space-y-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="font-bold text-white text-[11px]">{cf.title}</span>
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 shrink-0">
+                                {cf.confidence}% ({cf.confidenceLabel})
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-300">{cf.description}</p>
+                            <div className="text-[10px] text-slate-400">
+                              Sources: {(cf.sourceModules || []).join(', ')}
+                            </div>
+                            {cf.limitations && (
+                              <div className="text-[10px] text-amber-300/80">
+                                Note: {cf.limitations}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Relationships */}
+                    {Array.isArray(osintCorrelation.relationships) && osintCorrelation.relationships.length > 0 ? (
+                      <div className="space-y-1.5">
+                        <div className="text-[10px] font-bold uppercase text-slate-400">
+                          Relationships ({osintCorrelation.relationships.length})
+                        </div>
+                        {osintCorrelation.relationships.map((rel: any) => {
+                          const isExp = Boolean(expandedRelIds[rel.id]);
+                          return (
+                            <div key={rel.id} className="p-2 rounded bg-black/40 border border-white/10 space-y-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-mono text-[10px] text-slate-200 break-all">
+                                  <span className="text-white font-semibold">{rel.sourceValue}</span>{' '}
+                                  <span className="text-[#7efeff]">[{rel.type}]</span>{' '}
+                                  <span className="text-[#00ff99] font-semibold">{rel.targetValue}</span>
+                                </span>
+                                <span className="text-[10px] text-cyan-300 font-mono shrink-0">
+                                  {rel.confidence}%
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between text-[10px] text-slate-400">
+                                <span>{(rel.evidenceSources || []).join(', ')}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedRelIds((prev) => ({ ...prev, [rel.id]: !prev[rel.id] }))}
+                                  className="text-[#7efeff] hover:underline cursor-pointer"
+                                >
+                                  {isExp ? 'Hide Details ▲' : 'Details ▼'}
+                                </button>
+                              </div>
+                              {isExp && (
+                                <div className="pt-1.5 mt-1 border-t border-white/10 space-y-1 text-[10px] text-slate-300">
+                                  <div><span className="text-slate-400">Confidence:</span> {rel.confidence}% ({rel.confidenceLabel})</div>
+                                  <div><span className="text-slate-400">Explanation:</span> {rel.explanation}</div>
+                                  <div><span className="text-slate-400">Evidence:</span> {(rel.evidences || []).join(' ; ')}</div>
+                                  {rel.limitations && (
+                                    <div className="text-amber-300/80"><span className="text-slate-400">Limitations:</span> {rel.limitations}</div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="py-6 text-center text-slate-500 text-[11px]">
+                        No OSINT relationships extracted from current investigation data.
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* TAB CONTENT: CORRELATED FINDINGS */}
+            {activeTab === 'correlated-findings' && (
+              <div className="space-y-3 max-h-[540px] overflow-y-auto pr-1 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-mono uppercase text-[#00ff99] font-bold">
+                    Advanced Correlated Findings
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => loadCorrelatedFindings(true)}
+                    disabled={isLoadingGenFindings}
+                    className="text-[10px] px-2 py-1 rounded border border-[#00ff99]/40 text-[#00ff99] hover:bg-[#00ff99]/10 disabled:opacity-50 cursor-pointer"
+                  >
+                    {isLoadingGenFindings ? 'Generating...' : 'Regenerate Findings'}
+                  </button>
+                </div>
+
+                {genFindingsError && (
+                  <div className="p-2.5 rounded bg-red-950/50 border border-red-500/40 text-red-200 text-[11px] font-mono">
+                    {genFindingsError}
+                  </div>
+                )}
+
+                {isLoadingGenFindings && correlatedFindingsList === null && (
+                  <div className="py-8 text-center text-slate-400 font-mono text-[11px]">
+                    Generating evidence-backed findings from Recon, Correlation, and Risk data...
+                  </div>
+                )}
+
+                {!isLoadingGenFindings && correlatedFindingsList !== null && (() => {
+                  const categories = Array.from(new Set(correlatedFindingsList.map((f) => f.category).filter(Boolean)));
+                  const statuses = Array.from(new Set(correlatedFindingsList.map((f) => f.status).filter(Boolean)));
+                  const filtered = correlatedFindingsList.filter((f) => {
+                    if (cfSeverityFilter !== 'All' && f.severity !== cfSeverityFilter) return false;
+                    if (cfCategoryFilter !== 'All' && f.category !== cfCategoryFilter) return false;
+                    if (cfConfidenceFilter !== 'All' && f.confidenceLabel !== cfConfidenceFilter) return false;
+                    if (cfStatusFilter !== 'All' && f.status !== cfStatusFilter) return false;
+                    return true;
+                  });
+
+                  return (
+                    <>
+                      <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                        <select value={cfCategoryFilter} onChange={(e) => setCfCategoryFilter(e.target.value)} className="rounded bg-black/50 border border-white/15 px-2 py-1 text-white">
+                          <option value="All">All Categories</option>
+                          {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                        <select value={cfSeverityFilter} onChange={(e) => setCfSeverityFilter(e.target.value)} className="rounded bg-black/50 border border-white/15 px-2 py-1 text-white">
+                          <option value="All">All Severities</option>
+                          <option value="High">High</option>
+                          <option value="Medium">Medium</option>
+                          <option value="Low">Low</option>
+                          <option value="Informational">Informational</option>
+                        </select>
+                        <select value={cfConfidenceFilter} onChange={(e) => setCfConfidenceFilter(e.target.value)} className="rounded bg-black/50 border border-white/15 px-2 py-1 text-white">
+                          <option value="All">All Confidence</option>
+                          <option value="Very High">Very High (90-100)</option>
+                          <option value="High">High (70-89)</option>
+                          <option value="Moderate">Moderate (40-69)</option>
+                        </select>
+                        <select value={cfStatusFilter} onChange={(e) => setCfStatusFilter(e.target.value)} className="rounded bg-black/50 border border-white/15 px-2 py-1 text-white">
+                          <option value="All">All Statuses</option>
+                          {statuses.map((s) => <option key={s} value={s}>{s}</option>)}
+                        </select>
+                      </div>
+
+                      {filtered.length === 0 ? (
+                        <div className="py-6 text-center text-slate-500 text-[11px]">
+                          {correlatedFindingsList.length > 0 ? 'No correlated findings match active filters.' : 'No correlated findings generated for this investigation.'}
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          {filtered.map((f: any) => {
+                            const isExp = Boolean(expandedCfIds[f.findingId]);
+                            return (
+                              <div key={f.findingId} className="p-2.5 rounded bg-black/40 border border-white/10 space-y-1.5">
+                                <div className="flex items-start justify-between gap-2">
+                                  <span className="font-bold text-white text-[11px]">{f.title}</span>
+                                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/60 border border-white/15 text-[#00ff99] shrink-0">
+                                    {f.severity} • {f.confidence}%
+                                  </span>
+                                </div>
+                                <div className="text-[10px] text-slate-400 font-mono">
+                                  {f.category} • {f.status} • Evidence: {f.evidenceReferences?.length || 0}
+                                </div>
+                                <p className="text-[11px] text-slate-300">{f.description}</p>
+                                <div className="flex flex-wrap items-center gap-2 text-[10px]">
+                                  <button
+                                    type="button"
+                                    onClick={() => setExpandedCfIds((prev) => ({ ...prev, [f.findingId]: !prev[f.findingId] }))}
+                                    className="text-[#7efeff] hover:underline cursor-pointer"
+                                  >
+                                    {isExp ? 'Hide Details ▲' : 'Show Details ▼'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => { setActiveTab('attack-surface'); if (!attackSurfaceData) loadAttackSurface(); }}
+                                    className="text-cyan-300 hover:underline cursor-pointer"
+                                  >
+                                    View Attack Surface →
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => { setActiveTab('risk'); if (!customRisk) loadCustomRisk(false); }}
+                                    className="text-amber-300 hover:underline cursor-pointer"
+                                  >
+                                    View Risk →
+                                  </button>
+                                </div>
+                                {isExp && (
+                                  <div className="pt-1.5 mt-1 border-t border-white/10 space-y-1 text-[10px] text-slate-300">
+                                    <div><span className="text-slate-400 font-semibold">Affected Assets:</span> {(f.affectedAssets || []).slice(0, 6).join(', ')}</div>
+                                    <div><span className="text-slate-400 font-semibold">Sources:</span> {(f.sourceModules || []).join(', ')}</div>
+                                    <div><span className="text-slate-400 font-semibold">Entities / Relationships:</span> {f.supportingEntities?.length || 0} entities, {f.supportingRelationships?.length || 0} relationships</div>
+                                    {f.evidenceReferences?.length > 0 && (
+                                      <div>
+                                        <span className="text-slate-400 font-semibold">Evidence References:</span>
+                                        <ul className="list-disc list-inside font-mono text-[9px] text-slate-300 break-all mt-0.5">
+                                          {f.evidenceReferences.slice(0, 4).map((ev: string, i: number) => <li key={i}>{ev}</li>)}
+                                        </ul>
+                                      </div>
+                                    )}
+                                    {f.recommendations?.length > 0 && (
+                                      <div>
+                                        <span className="text-[#00ff99] font-semibold">Recommendations:</span>
+                                        <ul className="list-disc list-inside mt-0.5">
+                                          {f.recommendations.map((rec: string, i: number) => <li key={i}>{rec}</li>)}
+                                        </ul>
+                                      </div>
+                                    )}
+                                    {f.limitations?.length > 0 && (
+                                      <div className="text-amber-300/80"><span className="font-semibold">Limitations:</span> {f.limitations.join(' ')}</div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
+            )}
+
+            {/* TAB CONTENT: ATTACK SURFACE MAP */}
+            {activeTab === 'attack-surface' && (
+              <div className="space-y-3 max-h-[540px] overflow-y-auto pr-1 text-xs">
+                {attackSurfaceError && (
+                  <div className="p-2.5 rounded bg-red-950/50 border border-red-500/40 text-red-200 text-[11px] font-mono">
+                    {attackSurfaceError}
+                  </div>
+                )}
+                <AttackSurfaceGraph
+                  data={attackSurfaceData}
+                  isLoading={isLoadingAttackSurface}
+                  onRefresh={loadAttackSurface}
+                />
+              </div>
+            )}
+
+            {/* TAB CONTENT: RISK ASSESSMENT */}
+            {activeTab === 'risk' && (
+              <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-mono uppercase text-amber-300 font-bold">
+                    Custom Risk Scoring Engine
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => loadCustomRisk(true)}
+                    disabled={isLoadingRisk}
+                    className="text-[10px] px-2 py-1 rounded border border-amber-400/40 text-amber-300 hover:bg-amber-500/10 disabled:opacity-50 cursor-pointer"
+                  >
+                    {isLoadingRisk ? 'Assessing...' : 'Reassess Investigation'}
+                  </button>
+                </div>
+
+                {riskError && (
+                  <div className="p-2.5 rounded bg-red-950/50 border border-red-500/40 text-red-200 text-[11px] font-mono">
+                    {riskError}
+                  </div>
+                )}
+
+                {isLoadingRisk && !customRisk && (
+                  <div className="py-8 text-center text-slate-400 font-mono text-[11px]">
+                    Evaluating findings, exposure, correlation strength, and evidence quality...
+                  </div>
+                )}
+
+                {!isLoadingRisk && customRisk && (
+                  <>
+                    {/* Investigation Risk Overview */}
+                    <div className="p-3 rounded bg-black/40 border border-white/10 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <div className="text-[10px] text-slate-400 uppercase font-mono">Overall Risk Score</div>
+                          <div className="text-xl font-bold text-white font-mono">
+                            {customRisk.summary?.overallRiskScore ?? 0}
+                            <span className="text-xs text-slate-400">/100</span>
+                          </div>
+                        </div>
+                        <div className="text-right space-y-1">
+                          <span className={`text-[10px] px-2 py-0.5 rounded font-bold border ${
+                            customRisk.summary?.overallRiskCategory === 'Critical'
+                              ? 'bg-rose-950/60 border-rose-500/40 text-rose-300'
+                              : customRisk.summary?.overallRiskCategory === 'High'
+                                ? 'bg-amber-950/60 border-amber-500/40 text-amber-300'
+                                : customRisk.summary?.overallRiskCategory === 'Medium'
+                                  ? 'bg-cyan-950/60 border-cyan-500/40 text-cyan-300'
+                                  : 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
+                          }`}>
+                            {customRisk.summary?.overallRiskCategory || 'Informational'}
+                          </span>
+                          <div className="text-[10px] text-slate-400 font-mono">
+                            Coverage: {customRisk.summary?.assessmentCoverage ?? 0}%
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Risk Distribution */}
+                      <div className="grid grid-cols-3 gap-1.5 text-center font-mono text-[10px]">
+                        <div className="p-1.5 rounded bg-rose-950/30 border border-rose-500/20 text-rose-300">
+                          Critical: {customRisk.summary?.counts?.critical ?? 0}
+                        </div>
+                        <div className="p-1.5 rounded bg-amber-950/30 border border-amber-500/20 text-amber-300">
+                          High: {customRisk.summary?.counts?.high ?? 0}
+                        </div>
+                        <div className="p-1.5 rounded bg-cyan-950/30 border border-cyan-500/20 text-cyan-300">
+                          Medium: {customRisk.summary?.counts?.medium ?? 0}
+                        </div>
+                        <div className="p-1.5 rounded bg-emerald-950/30 border border-emerald-500/20 text-emerald-300">
+                          Low: {customRisk.summary?.counts?.low ?? 0}
+                        </div>
+                        <div className="p-1.5 rounded bg-slate-900/60 border border-white/10 text-slate-300">
+                          Info: {customRisk.summary?.counts?.informational ?? 0}
+                        </div>
+                        <div className="p-1.5 rounded bg-slate-900/60 border border-white/10 text-slate-400">
+                          Insufficient: {customRisk.summary?.counts?.insufficientEvidence ?? 0}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Filter & Sort Controls */}
+                    <div className="grid grid-cols-2 gap-2 text-[10px]">
+                      <select
+                        value={riskCategoryFilter}
+                        onChange={(e) => setRiskCategoryFilter(e.target.value)}
+                        className="rounded bg-black/50 border border-white/15 px-2 py-1.5 text-white focus:outline-none"
+                      >
+                        <option value="All">All Categories</option>
+                        <option value="Critical">Critical</option>
+                        <option value="High">High</option>
+                        <option value="Medium">Medium</option>
+                        <option value="Low">Low</option>
+                        <option value="Informational">Informational</option>
+                        <option value="Insufficient Evidence">Insufficient Evidence</option>
+                      </select>
+                      <select
+                        value={riskSortOrder}
+                        onChange={(e) => setRiskSortOrder(e.target.value as 'desc' | 'asc')}
+                        className="rounded bg-black/50 border border-white/15 px-2 py-1.5 text-white focus:outline-none"
+                      >
+                        <option value="desc">Sort: Highest Score</option>
+                        <option value="asc">Sort: Lowest Score</option>
+                      </select>
+                    </div>
+
+                    {/* Individual Risk Findings */}
+                    {(() => {
+                      const list: any[] = Array.isArray(customRisk.assessments) ? customRisk.assessments : [];
+                      const filtered = list
+                        .filter((a) => riskCategoryFilter === 'All' || a.riskCategory === riskCategoryFilter)
+                        .sort((a, b) => {
+                          const sa = a.riskScore === null ? -1 : a.riskScore;
+                          const sb = b.riskScore === null ? -1 : b.riskScore;
+                          return riskSortOrder === 'desc' ? sb - sa : sa - sb;
+                        });
+
+                      if (filtered.length === 0) {
+                        return (
+                          <div className="py-6 text-center text-slate-500 text-[11px]">
+                            No risk findings match the selected filter.
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div className="space-y-2">
+                          {filtered.map((item: any) => {
+                            const isExp = Boolean(expandedRiskIds[item.assessmentId]);
+                            return (
+                              <div key={item.assessmentId} className="p-2.5 rounded bg-black/40 border border-white/10 space-y-1.5">
+                                <div className="flex items-start justify-between gap-2">
+                                  <span className="font-bold text-white text-[11px]">{item.title}</span>
+                                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/60 border border-white/15 text-[#7efeff] shrink-0">
+                                    {item.riskScore !== null ? `${item.riskScore}/100` : 'N/A'} • {item.riskCategory}
+                                  </span>
+                                </div>
+                                <div className="text-[10px] text-slate-400 font-mono">
+                                  Severity: <span className="text-white">{item.severity}</span> • Confidence: <span className="text-white">{item.evidenceConfidence}%</span> • Sources: {(item.sourceModules || []).join(', ')}
+                                </div>
+                                <p className="text-[11px] text-slate-300">{item.explanation?.summary}</p>
+
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedRiskIds((prev) => ({ ...prev, [item.assessmentId]: !prev[item.assessmentId] }))}
+                                  className="text-[10px] text-[#7efeff] hover:underline cursor-pointer"
+                                >
+                                  {isExp ? 'Hide Risk Details ▲' : 'Show Risk Details ▼'}
+                                </button>
+
+                                {isExp && (
+                                  <div className="pt-1.5 mt-1 border-t border-white/10 space-y-1.5 text-[10px] text-slate-300">
+                                    {item.calculationBreakdown && (
+                                      <div className="font-mono bg-black/50 p-2 rounded border border-white/5 text-[9px] space-y-0.5">
+                                        <div className="text-slate-400">Weighted Breakdown:</div>
+                                        <div>
+                                          Sev: {item.calculationBreakdown.severityScore} ({item.calculationBreakdown.severityContribution}) | Conf: {item.calculationBreakdown.confidenceScore} ({item.calculationBreakdown.confidenceContribution}) | Exp: {item.calculationBreakdown.exposureScore} ({item.calculationBreakdown.exposureContribution})
+                                        </div>
+                                        <div>
+                                          Corr: {item.calculationBreakdown.correlationScore} ({item.calculationBreakdown.correlationContribution}) | Qual: {item.calculationBreakdown.evidenceQualityScore} ({item.calculationBreakdown.evidenceQualityContribution})
+                                        </div>
+                                      </div>
+                                    )}
+                                    {item.explanation?.increasingFactors?.length > 0 && (
+                                      <div><span className="text-amber-300 font-semibold">Increasing Factors:</span> {item.explanation.increasingFactors.join('; ')}</div>
+                                    )}
+                                    {item.explanation?.reducingFactors?.length > 0 && (
+                                      <div><span className="text-emerald-300 font-semibold">Reducing Factors:</span> {item.explanation.reducingFactors.join('; ')}</div>
+                                    )}
+                                    {item.evidenceReferences?.length > 0 && (
+                                      <div><span className="text-slate-400 font-semibold">Evidence:</span> {item.evidenceReferences.slice(0, 3).join(' ; ')}</div>
+                                    )}
+                                    <div>
+                                      <span className="text-slate-400 font-semibold">Correlated Links:</span> {item.relatedEntities?.length || 0} entities, {item.relatedRelationships?.length || 0} relationships
+                                    </div>
+                                    {item.recommendations?.length > 0 && (
+                                      <div>
+                                        <span className="text-[#00ff99] font-semibold">Recommendations:</span>
+                                        <ul className="list-disc list-inside text-slate-300 mt-0.5">
+                                          {item.recommendations.map((rec: string, rIdx: number) => (
+                                            <li key={rIdx}>{rec}</li>
+                                          ))}
+                                        </ul>
+                                      </div>
+                                    )}
+                                    {item.explanation?.limitations?.length > 0 && (
+                                      <div className="text-slate-400"><span className="font-semibold">Limitations:</span> {item.explanation.limitations.join(' ')}</div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
+                  </>
+                )}
               </div>
             )}
           </GlassCard>

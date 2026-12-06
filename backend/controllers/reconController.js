@@ -3,6 +3,7 @@ const { getSecurityHeaders } = require("../services/recon/headerService");
 const { getSSLInfo } = require("../services/recon/sslService");
 const { getRobotsInfo } = require("../services/recon/robotsService");
 const { fullScan } = require("../services/recon/scanManager");
+const { getUserScanHistory } = require("../services/recon/scanHistoryService");
 const {
     getDomainInfo,
     getWebsiteInfo,
@@ -22,12 +23,12 @@ const domainLookup = asyncHandler(async (req, res) => {
         });
     }
 
-    const data = await getDomainInfo(domain);
-
-    res.json({
-        success: true,
-        data,
-    });
+    try {
+        const data = await getDomainInfo(domain);
+        res.json({ success: true, data });
+    } catch (err) {
+        res.status(400).json({ success: false, message: err.message });
+    }
 });
 
 const websiteLookup = asyncHandler(async (req, res) => {
@@ -112,11 +113,27 @@ const fullReconScan = asyncHandler(async (req, res) => {
         });
     }
 
-    const data = await fullScan(domain);
+    try {
+        const data = await fullScan(domain, req.user?._id);
+        res.json({
+            success: true,
+            data
+        });
+    } catch (err) {
+        res.status(400).json({
+            success: false,
+            message: err.message || "Invalid target or scan failed"
+        });
+    }
+});
 
+const getReconHistory = asyncHandler(async (req, res) => {
+    const target = req.query.target ? String(req.query.target) : null;
+    const history = getUserScanHistory(req.user?._id, target);
     res.json({
         success: true,
-        data
+        count: history.length,
+        data: history,
     });
 });
 
@@ -183,5 +200,6 @@ module.exports = {
     sslScan,
     robotsScan,
     fullReconScan,
+    getReconHistory,
     terminalCommand
 };

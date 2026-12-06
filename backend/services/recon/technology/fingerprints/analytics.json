@@ -3,24 +3,88 @@
     "name": "Google Analytics",
     "category": "Analytics",
     "type": "script",
-    "pattern": "gtag"
+    "regex": "googletagmanager\\.com/gtag/js|google-analytics\\.com/(?:analytics|ga)\\.js",
+    "signalStrength": "strong",
+    "signalLabel": "Google Analytics script"
+  },
+  {
+    "name": "Google Analytics",
+    "category": "Analytics",
+    "type": "html",
+    "regex": "\\bgtag\\(['\"]config['\"],\\s*['\"](?:G|UA)-[A-Z0-9-]+['\"]\\)",
+    "signalStrength": "strong",
+    "signalLabel": "gtag config call"
+  },
+  {
+    "name": "Google Tag Manager",
+    "category": "Analytics",
+    "type": "script",
+    "regex": "googletagmanager\\.com/gtm\\.js\\?id=GTM-",
+    "signalStrength": "strong",
+    "signalLabel": "GTM script loader"
   },
   {
     "name": "Google Tag Manager",
     "category": "Analytics",
     "type": "html",
-    "pattern": "GTM-"
+    "regex": "GTM-[A-Z0-9]{5,10}",
+    "signalStrength": "strong",
+    "signalLabel": "GTM container ID"
   },
   {
-    "name": "Microsoft Clarity",
+    "name": "Matomo",
     "category": "Analytics",
     "type": "script",
-    "pattern": "clarity.ms"
+    "regex": "matomo\\.js|piwik\\.js",
+    "signalStrength": "strong",
+    "signalLabel": "Matomo/Piwik script"
+  },
+  {
+    "name": "Matomo",
+    "category": "Analytics",
+    "type": "html",
+    "regex": "var _paq = window\\._paq|_paq\\.push\\(",
+    "signalStrength": "strong",
+    "signalLabel": "Matomo _paq tracker"
   },
   {
     "name": "Hotjar",
     "category": "Analytics",
     "type": "script",
-    "pattern": "hotjar"
+    "regex": "static\\.hotjar\\.com/c/hotjar-",
+    "signalStrength": "strong",
+    "signalLabel": "Hotjar loader script"
+  },
+  {
+    "name": "Hotjar",
+    "category": "Analytics",
+    "type": "html",
+    "regex": "h\\._hjSettings\\s*=\\s*\\{\\s*hjid:",
+    "signalStrength": "strong",
+    "signalLabel": "Hotjar initialization snippet"
+  },
+  {
+    "name": "Meta Pixel",
+    "category": "Analytics",
+    "type": "script",
+    "regex": "connect\\.facebook\\.net/[^\"'\\s]+/fbevents\\.js",
+    "signalStrength": "strong",
+    "signalLabel": "Meta Pixel fbevents.js"
+  },
+  {
+    "name": "Meta Pixel",
+    "category": "Analytics",
+    "type": "html",
+    "regex": "\\bfbq\\(['\"]init['\"],",
+    "signalStrength": "strong",
+    "signalLabel": "Meta Pixel fbq('init') call"
+  },
+  {
+    "name": "Microsoft Clarity",
+    "category": "Analytics",
+    "type": "script",
+    "regex": "clarity\\.ms/tag/",
+    "signalStrength": "strong",
+    "signalLabel": "Microsoft Clarity tag script"
   }
 ]

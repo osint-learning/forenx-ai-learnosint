@@ -1,0 +1,129 @@
+[
+  {
+    "name": "Stripe",
+    "category": "Other",
+    "type": "script",
+    "regex": "js\\.stripe\\.com/v(\\d+)/",
+    "signalStrength": "strong",
+    "signalLabel": "Stripe.js SDK",
+    "versionRegex": "js\\.stripe\\.com/v(\\d+)/"
+  },
+  {
+    "name": "PayPal",
+    "category": "Other",
+    "type": "script",
+    "regex": "paypal\\.com/sdk/js|paypalobjects\\.com/",
+    "signalStrength": "strong",
+    "signalLabel": "PayPal SDK script"
+  },
+  {
+    "name": "Auth0",
+    "category": "Other",
+    "type": "script",
+    "regex": "cdn\\.auth0\\.com/js/",
+    "signalStrength": "strong",
+    "signalLabel": "Auth0 SDK script"
+  },
+  {
+    "name": "Clerk",
+    "category": "Other",
+    "type": "script",
+    "regex": "clerk\\.browser\\.js|\\.clerk\\.accounts\\.dev/",
+    "signalStrength": "strong",
+    "signalLabel": "Clerk Auth script"
+  },
+  {
+    "name": "Socket.IO",
+    "category": "Other",
+    "type": "script",
+    "regex": "socket\\.io(?:-client)?(?:\\.min)?\\.js|/socket\\.io/socket\\.io\\.js",
+    "signalStrength": "strong",
+    "signalLabel": "Socket.IO client script",
+    "versionRegex": "socket\\.io[/@\\-v]*(\\d+\\.\\d+\\.\\d+)"
+  },
+  {
+    "name": "GraphQL",
+    "category": "Other",
+    "type": "html",
+    "regex": "GraphiQL|ApolloClient|__APOLLO_STATE__",
+    "signalStrength": "medium",
+    "signalLabel": "GraphQL/Apollo client signature"
+  },
+  {
+    "name": "Algolia",
+    "category": "Other",
+    "type": "script",
+    "regex": "algoliasearch|cdn\\.jsdelivr\\.net/npm/algoliasearch",
+    "signalStrength": "strong",
+    "signalLabel": "Algolia search client"
+  },
+  {
+    "name": "reCAPTCHA",
+    "category": "Other",
+    "type": "script",
+    "regex": "google\\.com/recaptcha/api\\.js|gstatic\\.com/recaptcha/",
+    "signalStrength": "strong",
+    "signalLabel": "Google reCAPTCHA script"
+  },
+  {
+    "name": "hCaptcha",
+    "category": "Other",
+    "type": "script",
+    "regex": "js\\.hcaptcha\\.com/1/api\\.js",
+    "signalStrength": "strong",
+    "signalLabel": "hCaptcha script"
+  },
+  {
+    "name": "Cloudflare Turnstile",
+    "category": "Other",
+    "type": "script",
+    "regex": "challenges\\.cloudflare\\.com/turnstile/",
+    "signalStrength": "strong",
+    "signalLabel": "Cloudflare Turnstile script"
+  },
+  {
+    "name": "GitHub Pages",
+    "category": "Hosting",
+    "type": "header",
+    "header": "server",
+    "regex": "^GitHub\\.com$",
+    "signalStrength": "strong",
+    "signalLabel": "Server: GitHub.com header"
+  },
+  {
+    "name": "GitHub Pages",
+    "category": "Hosting",
+    "type": "header",
+    "header": "x-github-request-id",
+    "pattern": "",
+    "signalStrength": "strong",
+    "signalLabel": "X-GitHub-Request-Id header"
+  },
+  {
+    "name": "Heroku",
+    "category": "Hosting",
+    "type": "header",
+    "header": "via",
+    "regex": "vegur",
+    "signalStrength": "strong",
+    "signalLabel": "Heroku Vegur proxy header"
+  },
+  {
+    "name": "Render",
+    "category": "Hosting",
+    "type": "header",
+    "header": "x-render-origin-server",
+    "pattern": "",
+    "signalStrength": "strong",
+    "signalLabel": "X-Render-Origin-Server header"
+  },
+  {
+    "name": "Fly.io",
+    "category": "Hosting",
+    "type": "header",
+    "header": "fly-request-id",
+    "pattern": "",
+    "signalStrength": "strong",
+    "signalLabel": "Fly-Request-Id header"
+  }
+]

@@ -3,30 +3,177 @@
     "name": "Next.js",
     "category": "Frontend Framework",
     "type": "script",
-    "pattern": "_next/"
+    "regex": "/_next/static/",
+    "signalStrength": "strong",
+    "signalLabel": "Next.js static bundle path"
+  },
+  {
+    "name": "Next.js",
+    "category": "Frontend Framework",
+    "type": "html",
+    "regex": "<script[^>]+id=\"__NEXT_DATA__\"",
+    "signalStrength": "strong",
+    "signalLabel": "__NEXT_DATA__ hydration script"
+  },
+  {
+    "name": "Next.js",
+    "category": "Frontend Framework",
+    "type": "header",
+    "header": "x-powered-by",
+    "regex": "Next\\.js(?:\\s+([\\d.]+))?",
+    "signalStrength": "strong",
+    "signalLabel": "X-Powered-By header",
+    "versionRegex": "Next\\.js\\s+v?(\\d+(?:\\.\\d+){1,3})"
+  },
+  {
+    "name": "Nuxt",
+    "category": "Frontend Framework",
+    "type": "script",
+    "regex": "/_nuxt/",
+    "signalStrength": "strong",
+    "signalLabel": "Nuxt bundle path"
+  },
+  {
+    "name": "Nuxt",
+    "category": "Frontend Framework",
+    "type": "html",
+    "regex": "window\\.__NUXT__|id=\"__nuxt\"|id=\"__layout\"",
+    "signalStrength": "strong",
+    "signalLabel": "Nuxt hydration root/global"
   },
   {
     "name": "React",
     "category": "Frontend Framework",
     "type": "html",
-    "pattern": "__REACT_DEVTOOLS_GLOBAL_HOOK__"
+    "regex": "__REACT_DEVTOOLS_GLOBAL_HOOK__|data-reactroot|data-reactid",
+    "signalStrength": "strong",
+    "signalLabel": "React DOM/devtools signature"
   },
   {
-    "name": "Vue.js",
+    "name": "React",
+    "category": "Frontend Framework",
+    "type": "script",
+    "regex": "(?:^|/)react(?:-dom)?(?:\\.production\\.min|\\.development|[@\\-\\.][\\d.]+)?\\.js",
+    "signalStrength": "strong",
+    "signalLabel": "React library script",
+    "versionRegex": "react(?:-dom)?[@\\-]v?(\\d+\\.\\d+\\.\\d+)"
+  },
+  {
+    "name": "React",
     "category": "Frontend Framework",
     "type": "html",
-    "pattern": "__VUE__"
+    "pattern": "id=\"root\"",
+    "signalStrength": "weak",
+    "signalLabel": "Generic SPA root container"
   },
   {
     "name": "Angular",
     "category": "Frontend Framework",
     "type": "html",
-    "pattern": "ng-version"
+    "regex": "ng-version=\"(\\d+(?:\\.\\d+){1,3})\"",
+    "signalStrength": "strong",
+    "signalLabel": "Angular ng-version attribute",
+    "versionRegex": "ng-version=\"(\\d+(?:\\.\\d+){1,3})\""
+  },
+  {
+    "name": "Angular",
+    "category": "Frontend Framework",
+    "type": "html",
+    "regex": "<app-root[\\s>]|_nghost-|_ngcontent-",
+    "signalStrength": "strong",
+    "signalLabel": "Angular component encapsulation attributes"
+  },
+  {
+    "name": "Vue.js",
+    "category": "Frontend Framework",
+    "type": "html",
+    "regex": "__VUE__|__VUE_HOT_MAP__|data-v-[a-f0-9]{6,}",
+    "signalStrength": "strong",
+    "signalLabel": "Vue scoped/runtime attribute"
+  },
+  {
+    "name": "Vue.js",
+    "category": "Frontend Framework",
+    "type": "script",
+    "regex": "(?:^|/)vue(?:\\.runtime)?(?:\\.global)?(?:\\.prod)?(?:[@\\-\\.][\\d.]+)?\\.js",
+    "signalStrength": "strong",
+    "signalLabel": "Vue library script",
+    "versionRegex": "vue[@\\-]v?(\\d+\\.\\d+\\.\\d+)"
   },
   {
     "name": "Svelte",
     "category": "Frontend Framework",
     "type": "html",
-    "pattern": "__SVELTE__"
+    "regex": "__SVELTE__|class=\"[^\"]*\\bsvelte-[a-z0-9]{5,}\\b",
+    "signalStrength": "strong",
+    "signalLabel": "Svelte scoped class/runtime"
+  },
+  {
+    "name": "SvelteKit",
+    "category": "Frontend Framework",
+    "type": "script",
+    "regex": "/_app/immutable/",
+    "signalStrength": "strong",
+    "signalLabel": "SvelteKit immutable asset path"
+  },
+  {
+    "name": "SvelteKit",
+    "category": "Frontend Framework",
+    "type": "html",
+    "regex": "__sveltekit_|data-sveltekit-hydrate",
+    "signalStrength": "strong",
+    "signalLabel": "SvelteKit hydration signature"
+  },
+  {
+    "name": "Gatsby",
+    "category": "Frontend Framework",
+    "type": "meta",
+    "metaName": "generator",
+    "regex": "^Gatsby(?:\\s+([\\d.]+))?",
+    "signalStrength": "strong",
+    "signalLabel": "Generator metadata",
+    "versionRegex": "Gatsby\\s+v?(\\d+(?:\\.\\d+){1,3})"
+  },
+  {
+    "name": "Gatsby",
+    "category": "Frontend Framework",
+    "type": "html",
+    "regex": "id=\"___gatsby\"|window\\.___gatsby",
+    "signalStrength": "strong",
+    "signalLabel": "Gatsby root container"
+  },
+  {
+    "name": "Astro",
+    "category": "Frontend Framework",
+    "type": "meta",
+    "metaName": "generator",
+    "regex": "^Astro\\s+v?([\\d.]+)?",
+    "signalStrength": "strong",
+    "signalLabel": "Generator metadata",
+    "versionRegex": "Astro\\s+v?(\\d+(?:\\.\\d+){1,3})"
+  },
+  {
+    "name": "Astro",
+    "category": "Frontend Framework",
+    "type": "html",
+    "regex": "<astro-island\\b|/_astro/|data-astro-cid-",
+    "signalStrength": "strong",
+    "signalLabel": "Astro island/asset signature"
+  },
+  {
+    "name": "Remix",
+    "category": "Frontend Framework",
+    "type": "html",
+    "regex": "window\\.__remixContext|window\\.__remixManifest",
+    "signalStrength": "strong",
+    "signalLabel": "Remix runtime context"
+  },
+  {
+    "name": "Remix",
+    "category": "Frontend Framework",
+    "type": "script",
+    "regex": "/build/entry\\.client-|/assets/entry\\.client-",
+    "signalStrength": "medium",
+    "signalLabel": "Remix client entry bundle"
   }
 ]

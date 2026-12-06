@@ -1,0 +1,73 @@
+[
+  {
+    "name": "jQuery",
+    "category": "JavaScript Libraries",
+    "type": "script",
+    "regex": "(?:^|/)jquery(?:[-.]slim)?(?:[-.](\\d+\\.\\d+\\.\\d+))?(?:\\.min)?\\.js|jquery@(\\d+\\.\\d+\\.\\d+)",
+    "signalStrength": "strong",
+    "signalLabel": "jQuery script path",
+    "versionRegex": "jquery[/@\\-v]*(?:slim[/@\\-]*)?(\\d+\\.\\d+\\.\\d+)"
+  },
+  {
+    "name": "Lodash",
+    "category": "JavaScript Libraries",
+    "type": "script",
+    "regex": "(?:^|/)lodash(?:\\.min)?\\.js|lodash(?:\\.js)?@(\\d+\\.\\d+\\.\\d+)",
+    "signalStrength": "strong",
+    "signalLabel": "Lodash script path",
+    "versionRegex": "lodash[/@\\-v]*(\\d+\\.\\d+\\.\\d+)"
+  },
+  {
+    "name": "Axios",
+    "category": "JavaScript Libraries",
+    "type": "script",
+    "regex": "(?:^|/)axios(?:\\.min)?\\.js|axios@(\\d+\\.\\d+\\.\\d+)",
+    "signalStrength": "strong",
+    "signalLabel": "Axios script path",
+    "versionRegex": "axios[/@\\-v]*(\\d+\\.\\d+\\.\\d+)"
+  },
+  {
+    "name": "Alpine.js",
+    "category": "JavaScript Libraries",
+    "type": "script",
+    "regex": "alpinejs|alpine(?:\\.min)?\\.js",
+    "signalStrength": "strong",
+    "signalLabel": "Alpine.js script path",
+    "versionRegex": "alpinejs[/@\\-v]*(\\d+\\.\\d+\\.\\d+)"
+  },
+  {
+    "name": "Alpine.js",
+    "category": "JavaScript Libraries",
+    "type": "html",
+    "regex": "\\bx-data=\"[^\"]*\"|\\bx-init=\"[^\"]*\"|\\bx-show=\"[^\"]*\"",
+    "signalStrength": "medium",
+    "signalLabel": "Alpine.js directive attribute"
+  },
+  {
+    "name": "Three.js",
+    "category": "JavaScript Libraries",
+    "type": "script",
+    "regex": "(?:^|/)three(?:\\.module|\\.min)?\\.js|three@(\\d+\\.\\d+\\.\\d+)",
+    "signalStrength": "strong",
+    "signalLabel": "Three.js script path",
+    "versionRegex": "three[/@\\-v]*(\\d+\\.\\d+\\.\\d+)"
+  },
+  {
+    "name": "GSAP",
+    "category": "JavaScript Libraries",
+    "type": "script",
+    "regex": "(?:^|/)gsap(?:\\.min)?\\.js|gsap@(\\d+\\.\\d+\\.\\d+)",
+    "signalStrength": "strong",
+    "signalLabel": "GSAP script path",
+    "versionRegex": "gsap[/@\\-v]*(\\d+\\.\\d+\\.\\d+)"
+  },
+  {
+    "name": "Chart.js",
+    "category": "JavaScript Libraries",
+    "type": "script",
+    "regex": "(?:^|/)chart(?:\\.umd|\\.min)?\\.js|chart\\.js@(\\d+\\.\\d+\\.\\d+)",
+    "signalStrength": "strong",
+    "signalLabel": "Chart.js script path",
+    "versionRegex": "chart\\.js[/@\\-v]*(\\d+\\.\\d+\\.\\d+)"
+  }
+]

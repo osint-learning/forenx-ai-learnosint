@@ -19,6 +19,8 @@ const detectTechnologies = (evidence) => {
                     name: rule.name,
                     category: rule.category,
                     detectedBy: result.detectedBy,
+                    signalStrength: result.signalStrength || "medium",
+                    signalLabel: result.signalLabel || result.detectedBy,
                     evidence: result.evidence,
                     confidence: calculateConfidence(result)
                 });

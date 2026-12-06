@@ -1,1 +1,53 @@
-[]
+[
+  {
+    "name": "Bootstrap",
+    "category": "JavaScript Libraries",
+    "type": "stylesheet",
+    "regex": "(?:^|/)bootstrap(?:\\.min)?\\.css|bootstrap@(\\d+\\.\\d+\\.\\d+)",
+    "signalStrength": "strong",
+    "signalLabel": "Bootstrap stylesheet path",
+    "versionRegex": "bootstrap[/@\\-v]*(\\d+\\.\\d+\\.\\d+)"
+  },
+  {
+    "name": "Bootstrap",
+    "category": "JavaScript Libraries",
+    "type": "script",
+    "regex": "(?:^|/)bootstrap(?:\\.bundle)?(?:\\.min)?\\.js|bootstrap@(\\d+\\.\\d+\\.\\d+)",
+    "signalStrength": "strong",
+    "signalLabel": "Bootstrap script bundle",
+    "versionRegex": "bootstrap[/@\\-v]*(\\d+\\.\\d+\\.\\d+)"
+  },
+  {
+    "name": "Bootstrap",
+    "category": "JavaScript Libraries",
+    "type": "html",
+    "regex": "data-bs-toggle=|data-bs-target=",
+    "signalStrength": "medium",
+    "signalLabel": "Bootstrap 5 data attribute"
+  },
+  {
+    "name": "Tailwind CSS",
+    "category": "JavaScript Libraries",
+    "type": "stylesheet",
+    "regex": "(?:^|/)tailwind(?:css)?(?:\\.min)?\\.css|tailwindcss@(\\d+\\.\\d+\\.\\d+)",
+    "signalStrength": "strong",
+    "signalLabel": "Tailwind CSS stylesheet",
+    "versionRegex": "tailwindcss[/@\\-v]*(\\d+\\.\\d+\\.\\d+)"
+  },
+  {
+    "name": "Tailwind CSS",
+    "category": "JavaScript Libraries",
+    "type": "script",
+    "regex": "cdn\\.tailwindcss\\.com",
+    "signalStrength": "strong",
+    "signalLabel": "Tailwind CDN script"
+  },
+  {
+    "name": "Tailwind CSS",
+    "category": "JavaScript Libraries",
+    "type": "html",
+    "regex": "--tw-ring-inset:|--tw-bg-opacity:|--tw-text-opacity:",
+    "signalStrength": "strong",
+    "signalLabel": "Tailwind CSS custom properties"
+  }
+]

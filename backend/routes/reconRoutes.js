@@ -9,6 +9,7 @@ const {
     sslScan,
     robotsScan,
     fullReconScan,
+    getReconHistory,
     terminalCommand,
     getPracticeToolsStatus,
     getToolRegistry,
@@ -29,6 +30,7 @@ router.post("/technology", protect, technologyScan);
 router.post("/metadata", protect, metadataScan);
 router.post("/whois", protect, whoisScan);
 router.post("/fullscan", protect, fullReconScan);
+router.get("/history", protect, getReconHistory);
 router.post("/terminal", protect, terminalCommand);
 router.get("/tools/status", protect, getPracticeToolsStatus);
 router.get("/tools/registry", protect, getToolRegistry);

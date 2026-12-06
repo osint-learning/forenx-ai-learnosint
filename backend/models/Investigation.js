@@ -622,6 +622,22 @@ const investigationSchema = new mongoose.Schema(
             type: mongoose.Schema.Types.Mixed,
             default: null,
         },
+        osintCorrelation: {
+            type: mongoose.Schema.Types.Mixed,
+            default: null,
+        },
+        customRiskAssessment: {
+            type: mongoose.Schema.Types.Mixed,
+            default: null,
+        },
+        generatedFindings: {
+            type: mongoose.Schema.Types.Mixed,
+            default: null,
+        },
+        attackSurfaceMap: {
+            type: mongoose.Schema.Types.Mixed,
+            default: null,
+        },
     },
     {
         timestamps: true,
