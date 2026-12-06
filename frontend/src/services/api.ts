@@ -657,6 +657,58 @@ async resetLabProgress(
     return response.data?.data;
   },
 
+  async getGuidancePath(id: string, mode?: "beginner" | "standard"): Promise<any> {
+    requireToken("Please login to fetch investigation path.");
+    const qs = mode ? `?mode=${encodeURIComponent(mode)}` : "";
+    const response = await apiClient.get(`/investigations/${id}/guidance/path${qs}`);
+    return response.data?.data;
+  },
+
+  async refreshGuidancePath(id: string, useAi = false, mode?: "beginner" | "standard"): Promise<any> {
+    requireToken("Please login to refresh investigation path.");
+    const response = await apiClient.post(
+      `/investigations/${id}/guidance/path/refresh`,
+      { useAi, mode },
+      { timeout: useAi ? 60000 : 15000 }
+    );
+    return response.data?.data;
+  },
+
+  async updateGuidanceStep(
+    id: string,
+    stepId: string,
+    status: "pending" | "completed" | "skipped",
+    note = ""
+  ): Promise<any> {
+    requireToken("Please login to update investigation step.");
+    const response = await apiClient.patch(
+      `/investigations/${id}/guidance/steps/${encodeURIComponent(stepId)}`,
+      { status, note }
+    );
+    return response.data;
+  },
+
+  async updateGuidanceMode(id: string, experienceLevel: "beginner" | "standard"): Promise<any> {
+    requireToken("Please login to update experience mode.");
+    const response = await apiClient.patch(`/investigations/${id}/guidance/mode`, { experienceLevel });
+    return response.data?.data;
+  },
+
+  async explainGuidanceCommand(
+    id: string,
+    toolName: string,
+    command: string,
+    useAi = false
+  ): Promise<any> {
+    requireToken("Please login to explain command.");
+    const response = await apiClient.post(
+      `/investigations/${id}/guidance/explain-command`,
+      { toolName, command, useAi },
+      { timeout: useAi ? 45000 : 15000 }
+    );
+    return response.data?.data;
+  },
+
   async explainCorrelatedFinding(id: string, findingId: string, useAi = false): Promise<any> {
     requireToken("Please login to explain finding.");
     const response = await apiClient.post(

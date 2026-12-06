@@ -9,6 +9,8 @@ import { AttackSurfaceGraph } from '../components/investigation/AttackSurfaceGra
 import { InvestigationGraph } from '../components/investigation/InvestigationGraph';
 import { InvestigationRelationships } from '../components/investigation/InvestigationRelationships';
 import { InvestigationTimeline } from '../components/investigation/InvestigationTimeline';
+import { InvestigationPathPanel } from '../components/investigation/InvestigationPathPanel';
+import { BeginnerModeBanner } from '../components/investigation/BeginnerModeBanner';
 import { OsintService } from '../services/api';
 import type { InvestigationRecord } from '../types';
 import { cleanTerminalOutput } from '../utils/terminalOutputFormatter';
@@ -43,7 +45,13 @@ export const InvestigationWorkspace: React.FC = () => {
   const [error, setError] = useState<string>('');
 
   // Active side-panel tab
-  const [activeTab, setActiveTab] = useState<'mentor' | 'findings' | 'evidence' | 'tools' | 'timeline' | 'correlation' | 'risk' | 'correlated-findings' | 'attack-surface' | 'investigation-graph' | 'relationships'>('mentor');
+  const [activeTab, setActiveTab] = useState<'mentor' | 'findings' | 'evidence' | 'tools' | 'timeline' | 'correlation' | 'risk' | 'correlated-findings' | 'attack-surface' | 'investigation-graph' | 'relationships' | 'guided-path'>('mentor');
+  const [experienceLevel, setExperienceLevel] = useState<'standard' | 'beginner'>('standard');
+  const [isUpdatingMode, setIsUpdatingMode] = useState<boolean>(false);
+  const [modeFeedback, setModeFeedback] = useState<string | null>(null);
+  const [guidancePathData, setGuidancePathData] = useState<any>(null);
+  const [isLoadingGuidancePath, setIsLoadingGuidancePath] = useState<boolean>(false);
+  const [guidancePathError, setGuidancePathError] = useState<string | null>(null);
   const [relationshipsData, setRelationshipsData] = useState<any>(null);
   const [isLoadingRelationships, setIsLoadingRelationships] = useState<boolean>(false);
   const [relationshipsError, setRelationshipsError] = useState<string | null>(null);
@@ -137,6 +145,14 @@ export const InvestigationWorkspace: React.FC = () => {
       if ((data as any).generatedFindings?.evidenceCatalog) setEvidenceCatalog((data as any).generatedFindings.evidenceCatalog);
       if ((data as any).generatedFindings?.evidenceValidation) setEvidenceValidation((data as any).generatedFindings.evidenceValidation);
       if ((data as any).attackSurfaceMap) setAttackSurfaceData((data as any).attackSurfaceMap);
+      const savedLevel = (data as any).experienceLevel === 'beginner' ? 'beginner' : 'standard';
+      setExperienceLevel(savedLevel);
+      if ((data as any).guidanceState?.activePath) {
+        setGuidancePathData((data as any).guidanceState.activePath);
+      }
+      if (savedLevel === 'beginner') {
+        OsintService.getGuidancePath(id, 'beginner').then((gp) => setGuidancePathData(gp)).catch(() => {});
+      }
 
       // Restore hint state if attempts exist
       if (data.answerAttempts && data.answerAttempts.length > 0) {
@@ -361,6 +377,103 @@ export const InvestigationWorkspace: React.FC = () => {
       setTimelineError(err?.message || 'Failed to load investigation timeline.');
     } finally {
       setIsLoadingTimeline(false);
+    }
+  };
+
+  const loadGuidancePath = async (modeOverride?: 'beginner' | 'standard') => {
+    if (!investigation?._id) return;
+    try {
+      setIsLoadingGuidancePath(true);
+      setGuidancePathError(null);
+      const data = await OsintService.getGuidancePath(investigation._id, modeOverride || experienceLevel);
+      setGuidancePathData(data);
+    } catch (err: any) {
+      setGuidancePathError(err?.message || 'Failed to load guided investigation path.');
+    } finally {
+      setIsLoadingGuidancePath(false);
+    }
+  };
+
+  const handleRefreshGuidancePath = async (useAi = false) => {
+    if (!investigation?._id) return;
+    try {
+      setIsLoadingGuidancePath(true);
+      setGuidancePathError(null);
+      const data = await OsintService.refreshGuidancePath(investigation._id, useAi, experienceLevel);
+      setGuidancePathData(data);
+    } catch (err: any) {
+      setGuidancePathError(err?.message || 'Failed to refresh guided path.');
+    } finally {
+      setIsLoadingGuidancePath(false);
+    }
+  };
+
+  const handleUpdateGuidanceStep = async (stepId: string, status: 'pending' | 'completed' | 'skipped') => {
+    if (!investigation?._id) return;
+    await OsintService.updateGuidanceStep(investigation._id, stepId, status);
+    await loadGuidancePath();
+  };
+
+  const handleToggleExperienceMode = async (nextMode: 'standard' | 'beginner') => {
+    if (!investigation?._id || nextMode === experienceLevel || isUpdatingMode) return;
+    try {
+      setIsUpdatingMode(true);
+      setModeFeedback(null);
+      await OsintService.updateGuidanceMode(investigation._id, nextMode);
+      setExperienceLevel(nextMode);
+      setModeFeedback(`Switched to ${nextMode === 'beginner' ? 'Beginner' : 'Standard'} Mode`);
+      await loadGuidancePath(nextMode);
+    } catch (err: any) {
+      setModeFeedback(err?.message || 'Failed to switch mode.');
+    } finally {
+      setIsUpdatingMode(false);
+    }
+  };
+
+  const navigateToGuidanceModule = (targetModule: string) => {
+    const m = String(targetModule || '').toLowerCase();
+    if (m.includes('recon')) {
+      const el = document.getElementById('recon-dossier-panel');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    if (m.includes('correlation')) {
+      setActiveTab('correlation');
+      if (!osintCorrelation && !isLoadingCorrelation) loadOsintCorrelation(false);
+      return;
+    }
+    if (m.includes('correlated findings') || m.includes('finding')) {
+      setActiveTab('correlated-findings');
+      if (correlatedFindingsList === null && !isLoadingGenFindings) loadCorrelatedFindings(false);
+      return;
+    }
+    if (m.includes('evidence')) {
+      setActiveTab('evidence');
+      return;
+    }
+    if (m.includes('relationship')) {
+      setActiveTab('relationships');
+      if (!relationshipsData && !isLoadingRelationships) loadRelationships();
+      return;
+    }
+    if (m.includes('graph')) {
+      setActiveTab('investigation-graph');
+      if (!investigationGraphData && !isLoadingInvestigationGraph) loadInvestigationGraph();
+      return;
+    }
+    if (m.includes('attack')) {
+      setActiveTab('attack-surface');
+      if (!attackSurfaceData && !isLoadingAttackSurface) loadAttackSurface();
+      return;
+    }
+    if (m.includes('risk')) {
+      setActiveTab('risk');
+      if (!customRisk && !isLoadingRisk) loadCustomRisk(false);
+      return;
+    }
+    if (m.includes('timeline')) {
+      setActiveTab('timeline');
+      if (!timelineData && !isLoadingTimeline) loadTimeline();
     }
   };
 
@@ -624,6 +737,37 @@ export const InvestigationWorkspace: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center rounded-lg bg-black/50 border border-white/15 p-0.5 text-[10px] font-mono">
+            <button
+              type="button"
+              disabled={isUpdatingMode}
+              onClick={() => handleToggleExperienceMode('standard')}
+              className={`px-2.5 py-1 rounded transition-colors cursor-pointer ${
+                experienceLevel === 'standard'
+                  ? 'bg-[#7efeff]/20 text-[#7efeff] font-bold'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Standard Mode
+            </button>
+            <button
+              type="button"
+              disabled={isUpdatingMode}
+              onClick={() => handleToggleExperienceMode('beginner')}
+              className={`px-2.5 py-1 rounded transition-colors cursor-pointer ${
+                experienceLevel === 'beginner'
+                  ? 'bg-[#00ff99]/20 text-[#00ff99] font-bold'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Beginner Mode
+            </button>
+          </div>
+          {modeFeedback && (
+            <span className="text-[10px] font-mono text-[#00ff99] px-2 py-0.5 rounded bg-emerald-950/40 border border-emerald-500/30">
+              {modeFeedback}
+            </span>
+          )}
           {investigation.report && (
             <GlowButton
               variant="secondary"
@@ -666,6 +810,23 @@ export const InvestigationWorkspace: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* ==================================================================== */}
+      {/* 1B. BEGINNER MODE GUIDANCE BANNER                                    */}
+      {/* ==================================================================== */}
+      {experienceLevel === 'beginner' && (
+        <BeginnerModeBanner
+          glossary={guidancePathData?.glossary || null}
+          recommendedNextAction={guidancePathData?.adaptiveSummary?.recommendedNextAction || null}
+          onOpenGuidedPath={() => {
+            setActiveTab('guided-path');
+            if (!guidancePathData && !isLoadingGuidancePath) loadGuidancePath('beginner');
+          }}
+          onExplainCommand={(toolName, command) =>
+            OsintService.explainGuidanceCommand(investigation._id, toolName, command, false)
+          }
+        />
+      )}
 
       {/* ==================================================================== */}
       {/* 2. INVESTIGATION PROGRESS STEPPER                                   */}
@@ -1756,6 +1917,22 @@ export const InvestigationWorkspace: React.FC = () => {
               >
                 RELATIONSHIPS
               </button>
+
+              <button
+                onClick={() => {
+                  setActiveTab('guided-path');
+                  if (!guidancePathData && !isLoadingGuidancePath) {
+                    loadGuidancePath();
+                  }
+                }}
+                className={`py-1.5 px-2 rounded text-center transition-all cursor-pointer font-bold ${
+                  activeTab === 'guided-path'
+                    ? 'bg-[#00ff99]/20 text-[#00ff99] border border-[#00ff99]/40'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                GUIDED PATH
+              </button>
             </div>
 
             {/* TAB CONTENT: FINDINGS */}
@@ -2367,6 +2544,21 @@ export const InvestigationWorkspace: React.FC = () => {
                     if (correlatedFindingsList === null && !isLoadingGenFindings) loadCorrelatedFindings(false);
                   }}
                   onOpenEvidence={() => setActiveTab('evidence')}
+                />
+              </div>
+            )}
+
+            {/* TAB CONTENT: GUIDED INVESTIGATION PATH */}
+            {activeTab === 'guided-path' && (
+              <div className="space-y-3 max-h-[560px] overflow-y-auto pr-1 text-xs">
+                <InvestigationPathPanel
+                  data={guidancePathData}
+                  experienceLevel={experienceLevel}
+                  isLoading={isLoadingGuidancePath}
+                  error={guidancePathError}
+                  onRefresh={handleRefreshGuidancePath}
+                  onUpdateStep={handleUpdateGuidanceStep}
+                  onNavigateModule={navigateToGuidanceModule}
                 />
               </div>
             )}

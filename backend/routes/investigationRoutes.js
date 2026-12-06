@@ -57,6 +57,13 @@ const {
     getInvestigationTimelineEndpoint,
 } = require("../controllers/investigationFindingsController");
 const {
+    getGuidancePathEndpoint,
+    refreshGuidancePathEndpoint,
+    updateGuidanceStepEndpoint,
+    updateGuidanceModeEndpoint,
+    explainGuidanceCommandEndpoint,
+} = require("../controllers/investigationGuidanceController");
+const {
     assessInvestigationRiskEndpoint,
     getCustomRiskAssessment,
     getRiskFindings,
@@ -136,6 +143,13 @@ router.get("/:id/investigation-graph", protect, getInvestigationGraphEndpoint);
 router.get("/:id/relationships", protect, getInvestigationRelationshipsEndpoint);
 router.post("/:id/relationships/:relationshipId/review", protect, reviewInvestigationRelationshipEndpoint);
 router.get("/:id/timeline", protect, getInvestigationTimelineEndpoint);
+
+// Phase 5 - Stage 2: Investigation Path Generator endpoints
+router.get("/:id/guidance/path", protect, getGuidancePathEndpoint);
+router.post("/:id/guidance/path/refresh", protect, refreshGuidancePathEndpoint);
+router.patch("/:id/guidance/steps/:stepId", protect, updateGuidanceStepEndpoint);
+router.patch("/:id/guidance/mode", protect, updateGuidanceModeEndpoint);
+router.post("/:id/guidance/explain-command", protect, explainGuidanceCommandEndpoint);
 
 // Phase 2 - Task 2: Custom Risk Scoring Engine endpoints
 router.post("/:id/assess-risk", protect, assessInvestigationRiskEndpoint);
