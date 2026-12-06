@@ -3,23 +3,60 @@ const mongoose = require("mongoose");
 const Investigation = require("../models/Investigation");
 const {
     generateInvestigationPath,
+    generateNextStepRecommendations,
     updateGuidanceStepStatus,
+    computeInvestigationSnapshot,
 } = require("../services/investigation/guidance/investigationPathService");
 const {
     buildBeginnerStepGuidance,
     getAllBeginnerGlossary,
     explainCommandForBeginner,
 } = require("../services/investigation/guidance/beginnerGuidanceService");
+const {
+    buildAnalystStepGuidance,
+    explainCommandForAnalyst,
+} = require("../services/investigation/guidance/analystGuidanceService");
 
-const VALID_MODES = new Set(["beginner", "standard"]);
+const VALID_MODES = new Set(["beginner", "analyst"]);
 
-function attachModePresentation(activePath, mode) {
-    if (mode !== "beginner" || !activePath) {
-        return { ...activePath, experienceLevel: mode };
+function normalizeExperienceLevel(raw) {
+    const val = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+    return val === "analyst" ? "analyst" : "beginner";
+}
+
+async function attachModePresentation(activePath, mode, investigationObj = null) {
+    if (!activePath) {
+        return { experienceLevel: mode };
     }
+
+    let nextStepRecommendations = activePath.nextStepRecommendations;
+    if (
+        investigationObj &&
+        (!nextStepRecommendations || nextStepRecommendations.mode !== mode)
+    ) {
+        nextStepRecommendations = await generateNextStepRecommendations(investigationObj, {
+            mode,
+            useAi: false,
+        });
+    }
+
+    if (mode === "analyst") {
+        const snapshotSummary = activePath.snapshotSummary || {};
+        return {
+            ...activePath,
+            experienceLevel: "analyst",
+            nextStepRecommendations,
+            steps: (activePath.steps || []).map((s) => ({
+                ...s,
+                analystGuidance: buildAnalystStepGuidance(s, snapshotSummary),
+            })),
+        };
+    }
+
     return {
         ...activePath,
         experienceLevel: "beginner",
+        nextStepRecommendations,
         steps: (activePath.steps || []).map((s) => ({
             ...s,
             beginnerGuidance: buildBeginnerStepGuidance(s),
@@ -45,6 +82,11 @@ async function loadOwnedInvestigation(id, userId) {
         err.statusCode = 403;
         throw err;
     }
+    const normalized = normalizeExperienceLevel(investigation.experienceLevel);
+    if (investigation.experienceLevel !== normalized) {
+        investigation.experienceLevel = normalized;
+        await investigation.save();
+    }
     return investigation;
 }
 
@@ -55,24 +97,32 @@ const getGuidancePathEndpoint = asyncHandler(async (req, res) => {
     try {
         const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
         let activePath = investigation.guidanceState?.activePath;
+        const requestedMode = req.query?.mode ? String(req.query.mode).trim().toLowerCase() : null;
+        if (requestedMode && !VALID_MODES.has(requestedMode)) {
+            return res.status(400).json({ success: false, message: "Invalid mode. Expected 'beginner' or 'analyst'." });
+        }
+        const effectiveMode = requestedMode || normalizeExperienceLevel(investigation.experienceLevel);
 
-        if (!activePath || !Array.isArray(activePath.steps)) {
-            const generated = await generateInvestigationPath(investigation.toObject(), { useAi: false });
+        const currentSnap = computeInvestigationSnapshot(investigation.toObject());
+        const isStale =
+            !activePath ||
+            !Array.isArray(activePath.steps) ||
+            activePath.snapshotSummary?.dataFingerprint !== currentSnap.dataFingerprint;
+
+        if (isStale) {
+            const generated = await generateInvestigationPath(investigation.toObject(), {
+                useAi: false,
+                mode: effectiveMode,
+            });
             activePath = generated.activePath;
             investigation.guidanceState = generated.nextGuidanceState;
             investigation.markModified("guidanceState");
             await investigation.save();
         }
 
-        const requestedMode = req.query?.mode ? String(req.query.mode).trim().toLowerCase() : null;
-        if (requestedMode && !VALID_MODES.has(requestedMode)) {
-            return res.status(400).json({ success: false, message: "Invalid mode. Expected 'beginner' or 'standard'." });
-        }
-        const effectiveMode = requestedMode || investigation.experienceLevel || "standard";
-
         res.json({
             success: true,
-            data: attachModePresentation(activePath, effectiveMode),
+            data: await attachModePresentation(activePath, effectiveMode, investigation.toObject()),
         });
     } catch (err) {
         res.status(err.statusCode || 500).json({
@@ -91,10 +141,13 @@ const refreshGuidancePathEndpoint = asyncHandler(async (req, res) => {
         const useAi = Boolean(req.body?.useAi);
         const requestedMode = req.body?.mode ? String(req.body.mode).trim().toLowerCase() : null;
         if (requestedMode && !VALID_MODES.has(requestedMode)) {
-            return res.status(400).json({ success: false, message: "Invalid mode. Expected 'beginner' or 'standard'." });
+            return res.status(400).json({ success: false, message: "Invalid mode. Expected 'beginner' or 'analyst'." });
         }
-        const effectiveMode = requestedMode || investigation.experienceLevel || "standard";
-        const generated = await generateInvestigationPath(investigation.toObject(), { useAi });
+        const effectiveMode = requestedMode || normalizeExperienceLevel(investigation.experienceLevel);
+        const generated = await generateInvestigationPath(investigation.toObject(), {
+            useAi,
+            mode: effectiveMode,
+        });
 
         investigation.guidanceState = generated.nextGuidanceState;
         investigation.markModified("guidanceState");
@@ -102,7 +155,7 @@ const refreshGuidancePathEndpoint = asyncHandler(async (req, res) => {
 
         res.json({
             success: true,
-            data: attachModePresentation(generated.activePath, effectiveMode),
+            data: await attachModePresentation(generated.activePath, effectiveMode, investigation.toObject()),
         });
     } catch (err) {
         res.status(err.statusCode || 500).json({
@@ -149,7 +202,7 @@ const updateGuidanceStepEndpoint = asyncHandler(async (req, res) => {
     }
 });
 
-// @desc    Persist user experience level ('beginner' | 'standard') on investigation
+// @desc    Persist user experience level ('beginner' | 'analyst') on investigation
 // @route   PATCH /api/investigations/:id/guidance/mode
 // @access  Private
 const updateGuidanceModeEndpoint = asyncHandler(async (req, res) => {
@@ -161,7 +214,7 @@ const updateGuidanceModeEndpoint = asyncHandler(async (req, res) => {
         if (!VALID_MODES.has(experienceLevel)) {
             return res.status(400).json({
                 success: false,
-                message: "Invalid experienceLevel. Expected 'beginner' or 'standard'.",
+                message: "Invalid experienceLevel. Expected 'beginner' or 'analyst'.",
             });
         }
 
@@ -180,13 +233,52 @@ const updateGuidanceModeEndpoint = asyncHandler(async (req, res) => {
     }
 });
 
-// @desc    Explain an OSINT tool command and its safety considerations for beginners
+// @desc    Refresh AI-powered next-step recommendations from persisted state
+// @route   POST /api/investigations/:id/guidance/recommendations/refresh
+// @access  Private
+const refreshGuidanceRecommendationsEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const useAi = req.body?.useAi !== undefined ? Boolean(req.body.useAi) : true;
+        const requestedMode = req.body?.mode ? String(req.body.mode).trim().toLowerCase() : null;
+        if (requestedMode && !VALID_MODES.has(requestedMode)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid mode. Expected 'beginner' or 'analyst'.",
+            });
+        }
+        const effectiveMode = requestedMode || normalizeExperienceLevel(investigation.experienceLevel);
+
+        const nextStepRecommendations = await generateNextStepRecommendations(investigation.toObject(), {
+            mode: effectiveMode,
+            useAi,
+        });
+
+        if (investigation.guidanceState?.activePath) {
+            investigation.guidanceState.activePath.nextStepRecommendations = nextStepRecommendations;
+            investigation.markModified("guidanceState");
+            await investigation.save();
+        }
+
+        res.json({
+            success: true,
+            data: nextStepRecommendations,
+        });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to refresh next-step recommendations",
+        });
+    }
+});
+
+// @desc    Explain an OSINT tool command and its safety considerations
 // @route   POST /api/investigations/:id/guidance/explain-command
 // @access  Private
 const explainGuidanceCommandEndpoint = asyncHandler(async (req, res) => {
     try {
-        await loadOwnedInvestigation(req.params.id, req.user?._id);
-        const { toolName = "", command = "", useAi = false } = req.body || {};
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const { toolName = "", command = "", useAi = false, mode } = req.body || {};
         if (typeof command !== "string" || !command.trim() || command.length > 500) {
             return res.status(400).json({
                 success: false,
@@ -200,11 +292,19 @@ const explainGuidanceCommandEndpoint = asyncHandler(async (req, res) => {
             });
         }
 
-        const data = await explainCommandForBeginner({
-            toolName,
-            command,
-            useAi: Boolean(useAi),
-        });
+        const effectiveMode =
+            typeof mode === "string" && VALID_MODES.has(mode.trim().toLowerCase())
+                ? mode.trim().toLowerCase()
+                : normalizeExperienceLevel(investigation.experienceLevel);
+
+        const data =
+            effectiveMode === "analyst"
+                ? explainCommandForAnalyst({ toolName, command })
+                : await explainCommandForBeginner({
+                      toolName,
+                      command,
+                      useAi: Boolean(useAi),
+                  });
 
         res.json({
             success: true,
@@ -221,6 +321,7 @@ const explainGuidanceCommandEndpoint = asyncHandler(async (req, res) => {
 module.exports = {
     getGuidancePathEndpoint,
     refreshGuidancePathEndpoint,
+    refreshGuidanceRecommendationsEndpoint,
     updateGuidanceStepEndpoint,
     updateGuidanceModeEndpoint,
     explainGuidanceCommandEndpoint,

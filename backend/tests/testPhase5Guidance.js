@@ -1,8 +1,11 @@
 const assert = require("assert");
+const Investigation = require("../models/Investigation");
 const {
   generateInvestigationPath,
+  generateNextStepRecommendations,
   updateGuidanceStepStatus,
   validateAiRationales,
+  validateAiNextStepRecommendation,
 } = require("../services/investigation/guidance/investigationPathService");
 const {
   getBeginnerConceptExplanation,
@@ -13,6 +16,11 @@ const {
   explainCommandForBeginner,
   validateAiCommandExplanation,
 } = require("../services/investigation/guidance/beginnerGuidanceService");
+const {
+  buildAnalystStepGuidance,
+  interpretFindingForAnalyst,
+  explainCommandForAnalyst,
+} = require("../services/investigation/guidance/analystGuidanceService");
 
 function buildSampleInvestigation() {
   return {
@@ -330,7 +338,104 @@ async function runTests() {
   });
   assert.strictEqual(aiCmdOffline.guidanceSource, "deterministic_fallback");
 
-  console.log("ALL PHASE 5 STAGE 2, 3 & 4 TESTS PASSED!");
+  // 20. Investigation schema enum & default (Standard Mode removed; Beginner default)
+  const expPath = Investigation.schema.path("experienceLevel");
+  assert.deepStrictEqual(expPath.enumValues, ["beginner", "analyst"]);
+  assert.strictEqual(expPath.defaultValue, "beginner");
+  assert.ok(!expPath.enumValues.includes("standard"), "standard mode must be removed from schema");
+
+  // 21. Analyst Mode step guidance, finding interpretation & command explanation
+  const analystStepGuide = buildAnalystStepGuidance(gen1.activePath.steps[0], gen1.activePath.snapshotSummary);
+  assert.ok(analystStepGuide.technicalReasoning);
+  assert.ok(analystStepGuide.entityRelationshipContext);
+  assert.ok(analystStepGuide.evidenceProvenance);
+  assert.ok(analystStepGuide.confidenceAndRiskContext);
+  assert.ok(analystStepGuide.limitationsAndValidation);
+  assert.ok(analystStepGuide.advancedToolGuidance && analystStepGuide.advancedToolGuidance.autoExecuted === false);
+
+  const analystFindingInterp = interpretFindingForAnalyst({
+    findingId: "f-csp",
+    title: "Missing Content-Security-Policy",
+    severity: "High",
+    confidence: 82,
+    evidenceReferences: ["CSP header missing"],
+  });
+  assert.strictEqual(analystFindingInterp.confidence, 82);
+  assert.ok(analystFindingInterp.falsePositiveConsiderations);
+
+  const analystCmd = explainCommandForAnalyst({ toolName: "nmap", command: "nmap -sV -p 80,443 example.com" });
+  assert.strictEqual(analystCmd.activityClassification, "active");
+  assert.strictEqual(analystCmd.autoExecuted, false);
+
+  // 22. AI-Based Next-Step Recommendations (deterministic + mode-aware + state-driven)
+  const recBeginner = await generateNextStepRecommendations(inv, { mode: "beginner", useAi: false });
+  const recAnalyst = await generateNextStepRecommendations(inv, { mode: "analyst", useAi: false });
+  assert.strictEqual(recBeginner.mode, "beginner");
+  assert.strictEqual(recAnalyst.mode, "analyst");
+  assert.ok(recBeginner.recommendedNextAction && recBeginner.reason && recBeginner.expectedOutcome);
+  assert.ok(Array.isArray(recBeginner.supportingContext) && recBeginner.supportingContext.length > 0);
+  assert.ok(["High", "Medium", "Low"].includes(recBeginner.priority));
+  assert.strictEqual(typeof recBeginner.confidence, "number");
+  assert.ok(Array.isArray(recBeginner.alternativeActions));
+  assert.ok(recBeginner.limitations);
+  assert.notStrictEqual(recBeginner.reason, recAnalyst.reason, "Beginner and Analyst reasons should adapt presentation");
+
+  // 23. Recommendation updates when investigation state changes
+  const invAfterRisk = {
+    ...inv,
+    customRiskAssessment: { overallRiskScore: 74, assessments: [{ findingId: "f-1" }] },
+  };
+  const recAfterRisk = await generateNextStepRecommendations(invAfterRisk, { mode: "analyst", useAi: false });
+  assert.notStrictEqual(recAnalyst.dataFingerprint, recAfterRisk.dataFingerprint);
+
+  // 24. Recommendation AI enrichment vs malformed vs offline fallback + immutability
+  const beforeFindingsJson = JSON.stringify(inv.generatedFindings);
+  const recAiOk = await generateNextStepRecommendations(inv, {
+    mode: "analyst",
+    useAi: true,
+    askFn: async () => ({
+      success: true,
+      model: "qwen3:4b",
+      response: JSON.stringify({
+        recommendedNextAction: "Review unreviewed inferred relationships in Investigation Relationships",
+        reason: "One inferred relationship lacks analyst verification against primary DNS/TLS provenance.",
+        expectedOutcome: "Establishes verified pivot edges prior to risk scoring.",
+        limitations: "Guidance does not modify finding confidence or risk scores; no tools auto-executed.",
+      }),
+    }),
+  });
+  assert.strictEqual(recAiOk.guidanceSource, "ai_enriched");
+  assert.strictEqual(JSON.stringify(inv.generatedFindings), beforeFindingsJson, "Findings must remain immutable");
+
+  assert.strictEqual(validateAiNextStepRecommendation("not json", ""), null);
+  assert.strictEqual(
+    validateAiNextStepRecommendation(
+      JSON.stringify({
+        recommendedNextAction: "Exploit CVE-2026-9999 immediately",
+        reason: "Confirmed compromise on host.",
+        expectedOutcome: "Shell access",
+        limitations: "None at all for this step.",
+      }),
+      ""
+    ),
+    null
+  );
+
+  const recAiOffline = await generateNextStepRecommendations(inv, {
+    mode: "beginner",
+    useAi: true,
+    askFn: async () => {
+      throw new Error("Ollama offline");
+    },
+  });
+  assert.strictEqual(recAiOffline.guidanceSource, "deterministic_fallback");
+
+  // 25. Blocked investigation state still yields alternativeActions
+  const blockedInv = { target: "blocked.example", domain: "blocked.example" };
+  const recBlocked = await generateNextStepRecommendations(blockedInv, { mode: "analyst", useAi: false });
+  assert.ok(recBlocked.alternativeActions.length > 0, "Alternative actions should be provided when steps are blocked");
+
+  console.log("ALL PHASE 5 STAGE 2, 3, 4 & ENHANCEMENT TESTS PASSED!");
 }
 
 runTests().catch((err) => {

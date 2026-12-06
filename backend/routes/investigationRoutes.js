@@ -59,6 +59,7 @@ const {
 const {
     getGuidancePathEndpoint,
     refreshGuidancePathEndpoint,
+    refreshGuidanceRecommendationsEndpoint,
     updateGuidanceStepEndpoint,
     updateGuidanceModeEndpoint,
     explainGuidanceCommandEndpoint,
@@ -147,6 +148,7 @@ router.get("/:id/timeline", protect, getInvestigationTimelineEndpoint);
 // Phase 5 - Stage 2: Investigation Path Generator endpoints
 router.get("/:id/guidance/path", protect, getGuidancePathEndpoint);
 router.post("/:id/guidance/path/refresh", protect, refreshGuidancePathEndpoint);
+router.post("/:id/guidance/recommendations/refresh", protect, refreshGuidanceRecommendationsEndpoint);
 router.patch("/:id/guidance/steps/:stepId", protect, updateGuidanceStepEndpoint);
 router.patch("/:id/guidance/mode", protect, updateGuidanceModeEndpoint);
 router.post("/:id/guidance/explain-command", protect, explainGuidanceCommandEndpoint);

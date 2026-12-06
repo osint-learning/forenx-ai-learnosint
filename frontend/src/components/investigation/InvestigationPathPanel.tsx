@@ -10,6 +10,45 @@ interface BeginnerStepGuidance {
   beginnerTip?: string;
 }
 
+interface AnalystStepGuidance {
+  technicalReasoning: string;
+  entityRelationshipContext: string;
+  evidenceProvenance: string;
+  confidenceAndRiskContext: string;
+  limitationsAndValidation: string;
+  advancedToolGuidance?: {
+    recommendedTool: string;
+    parameters: string;
+    expectedOutput: string;
+    technicalInterpretation: string;
+    falsePositivesAndLimitations: string;
+    activityClassification: string;
+    authorizationRequirement: string;
+    autoExecuted?: boolean;
+  };
+}
+
+interface NextStepRecommendations {
+  recommendedNextAction: string;
+  reason: string;
+  supportingContext: string[];
+  expectedOutcome: string;
+  recommendedModule: string;
+  recommendedTool: string;
+  priority: string;
+  confidence: number;
+  alternativeActions?: Array<{
+    title: string;
+    reason: string;
+    targetModule: string;
+    recommendedTool?: string;
+  }>;
+  limitations: string;
+  guidanceSource: string;
+  mode?: "beginner" | "analyst";
+  aiModel?: string | null;
+}
+
 export interface GuidanceStepItem {
   stepId: string;
   ruleKey: string;
@@ -28,13 +67,14 @@ export interface GuidanceStepItem {
   rationaleSource?: string;
   isVerifiedFact?: boolean;
   beginnerGuidance?: BeginnerStepGuidance;
+  analystGuidance?: AnalystStepGuidance;
 }
 
 interface InvestigationPathPanelProps {
   data: {
     pathId?: string;
     target?: string;
-    experienceLevel?: "beginner" | "standard";
+    experienceLevel?: "beginner" | "analyst";
     steps: GuidanceStepItem[];
     summary?: {
       totalSteps: number;
@@ -77,12 +117,15 @@ interface InvestigationPathPanelProps {
       };
       recommendedNextAction?: string;
     };
+    nextStepRecommendations?: NextStepRecommendations;
     guidanceSource?: string;
   } | null;
-  experienceLevel: "beginner" | "standard";
+  experienceLevel: "beginner" | "analyst";
   isLoading?: boolean;
+  isRefreshingRecs?: boolean;
   error?: string | null;
   onRefresh?: (useAi?: boolean) => void;
+  onRefreshRecommendations?: (useAi?: boolean) => void;
   onUpdateStep?: (stepId: string, status: "pending" | "completed" | "skipped") => Promise<void>;
   onNavigateModule?: (targetModule: string) => void;
 }
@@ -105,8 +148,10 @@ export const InvestigationPathPanel: React.FC<InvestigationPathPanelProps> = ({
   data,
   experienceLevel,
   isLoading = false,
+  isRefreshingRecs = false,
   error = null,
   onRefresh,
+  onRefreshRecommendations,
   onUpdateStep,
   onNavigateModule,
 }) => {
@@ -175,7 +220,7 @@ export const InvestigationPathPanel: React.FC<InvestigationPathPanelProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <span className="text-[10px] font-mono uppercase text-[#00ff99] font-bold">
-            Adaptive Guided Investigation Path ({experienceLevel === "beginner" ? "Beginner" : "Standard"})
+            Adaptive Guided Investigation Path ({experienceLevel === "beginner" ? "Beginner" : "Analyst"})
           </span>
           <div className="text-[9px] text-slate-400 font-mono">
             Source: {data.guidanceSource || "deterministic"} • Recommendations do not alter verified findings or scores
@@ -226,6 +271,100 @@ export const InvestigationPathPanel: React.FC<InvestigationPathPanelProps> = ({
           </div>
         )}
       </div>
+
+      {/* AI-Powered Next-Step Recommendations */}
+      {data.nextStepRecommendations && (
+        <div className="p-2.5 rounded bg-[#03131b]/80 border border-[#7efeff]/30 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-[10px] font-mono uppercase font-bold text-[#7efeff]">
+                AI-Powered Next-Step Recommendations
+              </div>
+              <div className="text-[9px] text-slate-400 font-mono">
+                Source: {data.nextStepRecommendations.guidanceSource}
+                {data.nextStepRecommendations.aiModel ? ` (${data.nextStepRecommendations.aiModel})` : ""} •{" "}
+                {experienceLevel === "analyst" ? "Analyst Technical Brief" : "Beginner Plain Guide"}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-[9px] font-mono">
+              <span className={`px-1.5 py-0.5 rounded border uppercase ${PRIORITY_STYLES[data.nextStepRecommendations.priority] || PRIORITY_STYLES.Medium}`}>
+                Priority: {data.nextStepRecommendations.priority}
+              </span>
+              <span className="px-1.5 py-0.5 rounded border border-cyan-400/35 bg-cyan-950/35 text-cyan-200">
+                Rec Confidence: {data.nextStepRecommendations.confidence}%
+              </span>
+              {onRefreshRecommendations && (
+                <button
+                  type="button"
+                  disabled={isRefreshingRecs || isLoading}
+                  onClick={() => onRefreshRecommendations(true)}
+                  className="px-2 py-0.5 rounded border border-cyan-400/40 text-cyan-300 hover:bg-cyan-500/10 disabled:opacity-50 cursor-pointer"
+                >
+                  {isRefreshingRecs ? "Updating..." : "Refresh AI Rec"}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="text-[11px] font-semibold text-white">
+            {data.nextStepRecommendations.recommendedNextAction}
+          </div>
+          <div className="text-[10px] text-slate-200">
+            {data.nextStepRecommendations.reason}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-[9px] font-mono text-slate-400">
+            <span>Module: <span className="text-[#00ff99]">{data.nextStepRecommendations.recommendedModule}</span></span>
+            <span>• Tool: <span className="text-[#7efeff]">{data.nextStepRecommendations.recommendedTool}</span></span>
+            {onNavigateModule && (
+              <button
+                type="button"
+                onClick={() => onNavigateModule(data.nextStepRecommendations!.recommendedModule)}
+                className="px-2 py-0.5 rounded border border-[#00ff99]/40 text-[#00ff99] hover:bg-[#00ff99]/10 cursor-pointer"
+              >
+                Open {data.nextStepRecommendations.recommendedModule} →
+              </button>
+            )}
+          </div>
+
+          <div className="text-[9px] text-slate-300">
+            <span className="text-slate-400 font-semibold">Expected Outcome:</span>{" "}
+            {data.nextStepRecommendations.expectedOutcome}
+          </div>
+
+          {Array.isArray(data.nextStepRecommendations.supportingContext) &&
+            data.nextStepRecommendations.supportingContext.length > 0 && (
+              <div className="space-y-0.5">
+                <div className="text-[9px] font-mono uppercase text-slate-400">Supporting Investigation Context</div>
+                <ul className="list-disc list-inside text-[9px] text-slate-300 space-y-0.5">
+                  {data.nextStepRecommendations.supportingContext.map((ctx, idx) => (
+                    <li key={idx}>{ctx}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+          {Array.isArray(data.nextStepRecommendations.alternativeActions) &&
+            data.nextStepRecommendations.alternativeActions.length > 0 && (
+              <div className="space-y-1 pt-1 border-t border-white/10">
+                <div className="text-[9px] font-mono uppercase text-slate-400">Alternative Actions</div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+                  {data.nextStepRecommendations.alternativeActions.map((alt, idx) => (
+                    <div key={idx} className="p-1.5 rounded bg-black/45 border border-white/10 text-[9px]">
+                      <div className="font-semibold text-[#7efeff]">{alt.title}</div>
+                      <div className="text-slate-300 mt-0.5">{alt.reason}</div>
+                      <div className="text-slate-500 font-mono mt-0.5">Module: {alt.targetModule}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+          <div className="text-[9px] font-mono text-amber-200/80 border-t border-white/10 pt-1">
+            Limitation: {data.nextStepRecommendations.limitations}
+          </div>
+        </div>
+      )}
 
       {/* Bottlenecks, Priority Changes & Alternative Paths */}
       {Array.isArray(data.bottlenecks) && data.bottlenecks.length > 0 && (
@@ -362,6 +501,26 @@ export const InvestigationPathPanel: React.FC<InvestigationPathPanelProps> = ({
                       <div><span className="text-slate-400">What to look for:</span> {step.beginnerGuidance.whatToLookFor}</div>
                       <div><span className="text-slate-400">Expected output:</span> {step.beginnerGuidance.expectedOutput}</div>
                       <div><span className="text-slate-400">Next step:</span> {step.beginnerGuidance.whatToDoNext}</div>
+                    </div>
+                  )}
+                  {experienceLevel === "analyst" && step.analystGuidance && (
+                    <div className="p-2 rounded bg-cyan-950/25 border border-[#7efeff]/25 space-y-1 mt-1">
+                      <div className="text-[#7efeff] font-bold uppercase">Analyst Technical Brief</div>
+                      <div><span className="text-slate-400">Technical Reasoning:</span> {step.analystGuidance.technicalReasoning}</div>
+                      <div><span className="text-slate-400">Entity &amp; Relationship Context:</span> {step.analystGuidance.entityRelationshipContext}</div>
+                      <div><span className="text-slate-400">Evidence Provenance:</span> {step.analystGuidance.evidenceProvenance}</div>
+                      <div><span className="text-slate-400">Confidence &amp; Risk Context:</span> {step.analystGuidance.confidenceAndRiskContext}</div>
+                      <div><span className="text-slate-400">Limitations &amp; Validation:</span> {step.analystGuidance.limitationsAndValidation}</div>
+                      {step.analystGuidance.advancedToolGuidance && (
+                        <div className="pt-1 border-t border-white/10 space-y-0.5 font-mono">
+                          <div className="text-cyan-300 font-semibold">Tool Guidance ({step.analystGuidance.advancedToolGuidance.activityClassification})</div>
+                          <div><span className="text-slate-400">Parameters:</span> {step.analystGuidance.advancedToolGuidance.parameters}</div>
+                          <div><span className="text-slate-400">Expected Output:</span> {step.analystGuidance.advancedToolGuidance.expectedOutput}</div>
+                          <div><span className="text-slate-400">Interpretation:</span> {step.analystGuidance.advancedToolGuidance.technicalInterpretation}</div>
+                          <div><span className="text-slate-400">False Positives:</span> {step.analystGuidance.advancedToolGuidance.falsePositivesAndLimitations}</div>
+                          <div><span className="text-slate-400">Authorization:</span> {step.analystGuidance.advancedToolGuidance.authorizationRequirement}</div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

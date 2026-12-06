@@ -644,8 +644,8 @@ const investigationSchema = new mongoose.Schema(
         },
         experienceLevel: {
             type: String,
-            enum: ["beginner", "standard"],
-            default: "standard",
+            enum: ["beginner", "analyst"],
+            default: "beginner",
         },
         guidanceState: {
             type: mongoose.Schema.Types.Mixed,

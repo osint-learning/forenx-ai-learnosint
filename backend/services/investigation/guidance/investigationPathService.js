@@ -1,5 +1,6 @@
 const crypto = require("crypto");
 const { askOllama } = require("../../ai/ollamaService");
+const { aiCache } = require("../../ai/aiCache");
 
 const PRIORITY_RANK = { Critical: 4, High: 3, Medium: 2, Low: 1 };
 const VALID_MANUAL_STATUSES = new Set(["pending", "completed", "skipped"]);
@@ -57,6 +58,21 @@ function computeInvestigationSnapshot(investigation = {}) {
         ? recon.headers.findings.filter((h) => String(h.status).toLowerCase() === "missing")
         : [];
 
+    const manualEvidenceCount = Array.isArray(investigation.evidence) ? investigation.evidence.length : 0;
+    const evidenceCatalogCount = Array.isArray(gen?.evidenceCatalog) ? gen.evidenceCatalog.length : 0;
+    const findingsDigest = findings
+        .map((f) => `${f.findingId || f.id || ""}:${f.validationStatus || ""}:${f.confidence ?? ""}:${f.severity || ""}`)
+        .sort()
+        .join("|");
+    const reviewsDigest = Object.keys(reviews)
+        .sort()
+        .map((k) => `${k}:${reviews[k]?.status || ""}`)
+        .join("|");
+    const objectivesCompleted = Array.isArray(investigation.objectives)
+        ? investigation.objectives.filter((o) => o && o.completed).length
+        : 0;
+    const riskAssessmentsCount = risk && Array.isArray(risk.assessments) ? risk.assessments.length : 0;
+
     const dataFingerprint = crypto
         .createHash("sha256")
         .update(
@@ -67,13 +83,20 @@ function computeInvestigationSnapshot(investigation = {}) {
                 relCount,
                 findingCount,
                 highSeverityFindingCount,
+                lowConfidenceFindingCount,
+                findingsDigest,
+                manualEvidenceCount,
+                evidenceCatalogCount,
                 missingRefs,
                 brokenRefs,
                 conflictingEv,
                 unreviewedInferred,
+                reviewsDigest,
                 hasRisk: Boolean(risk),
+                riskAssessmentsCount,
                 overallRiskScore: risk?.overallRiskScore ?? null,
                 missingHeadersCount: missingHeaders.length,
+                objectivesCompleted,
             })
         )
         .digest("hex")
@@ -633,6 +656,14 @@ async function generateInvestigationPath(investigation = {}, options = {}) {
         dataFingerprint: snap.dataFingerprint,
     };
 
+    const effectiveMode = options.mode === "analyst" ? "analyst" : "beginner";
+    const nextStepRecommendations = await generateNextStepRecommendations(investigation, {
+        mode: effectiveMode,
+        useAi,
+        askFn,
+        _precomputed: { snap, steps, bottlenecks, alternativePaths },
+    });
+
     const activePath = {
         pathId,
         target: snap.target,
@@ -643,6 +674,7 @@ async function generateInvestigationPath(investigation = {}, options = {}) {
         priorityChanges,
         adaptiveSummary,
         snapshotSummary,
+        nextStepRecommendations,
         guidanceSource,
         aiModel,
         generatedAt: nowIso,
@@ -739,12 +771,30 @@ function updateGuidanceStepStatus({ investigation = {}, stepId, status, note = "
         ? investigation.guidanceState.stepHistory
         : [];
 
+    const snap = computeInvestigationSnapshot(investigation);
+    const effectiveMode = investigation.experienceLevel === "analyst" ? "analyst" : "beginner";
+    const refreshedRecommendation = buildDeterministicNextStepRecommendation(investigation, {
+        mode: effectiveMode,
+        snap,
+        steps: updatedSteps,
+        bottlenecks: activePath.bottlenecks || [],
+        alternativePaths: activePath.alternativePaths || [],
+    });
+
     const nextGuidanceState = {
         ...(investigation.guidanceState || {}),
         activePath: {
             ...activePath,
             steps: updatedSteps,
             summary,
+            adaptiveSummary: {
+                ...(activePath.adaptiveSummary || {}),
+                completedCount: summary.completedCount,
+                totalSteps: summary.totalSteps,
+                progressPercent: summary.totalSteps > 0 ? Math.round((summary.completedCount / summary.totalSteps) * 100) : 0,
+                recommendedNextAction: refreshedRecommendation.recommendedNextAction,
+            },
+            nextStepRecommendations: refreshedRecommendation,
         },
         stepHistory: [...prevStepHistory, historyEntry],
     };
@@ -756,11 +806,298 @@ function updateGuidanceStepStatus({ investigation = {}, stepId, status, note = "
     };
 }
 
+function validateAiNextStepRecommendation(rawText, evidenceBlob = "") {
+    if (!rawText || typeof rawText !== "string") return null;
+    let parsed = null;
+    try {
+        const cleaned = rawText.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+        const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+        parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
+    } catch {
+        return null;
+    }
+    if (!parsed || typeof parsed !== "object") return null;
+
+    const fields = ["recommendedNextAction", "reason", "expectedOutcome", "limitations"];
+    const result = {};
+    for (const key of fields) {
+        const val = typeof parsed[key] === "string" ? sanitizeUntrustedText(parsed[key], 360) : "";
+        if (val.length < 12) return null;
+        const cves = val.match(/CVE-\d{4}-\d+/gi) || [];
+        if (cves.some((c) => !evidenceBlob.toUpperCase().includes(c.toUpperCase()))) return null;
+        if (/\bstep\s+already\s+completed\b|\bconfirmed\s+compromise\b/i.test(val)) return null;
+        result[key] = val;
+    }
+    return result;
+}
+
+function buildDeterministicNextStepRecommendation(investigation = {}, { mode = "beginner", snap, steps, bottlenecks, alternativePaths }) {
+    const isAnalyst = mode === "analyst";
+    const pendingSteps = (steps || []).filter((s) => s.status === "pending");
+    const blockedSteps = (steps || []).filter((s) => s.status === "blocked");
+    const skippedSteps = (steps || []).filter((s) => s.status === "skipped");
+    const completedSteps = (steps || []).filter((s) => s.status === "completed");
+    const topPending = pendingSteps[0] || null;
+    const topBottleneck = (bottlenecks || [])[0] || null;
+
+    const recon = investigation.reconData && typeof investigation.reconData === "object" ? investigation.reconData : {};
+    const subdomainsCount = Array.isArray(recon.domain?.subdomains) ? recon.domain.subdomains.length : 0;
+    const objectivesCount = Array.isArray(investigation.objectives) ? investigation.objectives.length : 0;
+    const completedObjectives = Array.isArray(investigation.objectives)
+        ? investigation.objectives.filter((o) => o && o.completed).length
+        : 0;
+
+    const supportingContext = [];
+    if (snap.hasRecon) {
+        supportingContext.push(
+            isAnalyst
+                ? `Recon baseline present for ${snap.target} (${subdomainsCount} subdomains, ${snap.missingHeaders.length} missing HTTP security headers).`
+                : `Basic reconnaissance data has been collected for ${snap.target} (${snap.missingHeaders.length} missing security headers noticed).`
+        );
+    } else {
+        supportingContext.push(
+            isAnalyst
+                ? `No persisted reconData artifacts for ${snap.target}; DNS/TLS/HTTP baseline required.`
+                : `No reconnaissance scan has been saved yet for ${snap.target}.`
+        );
+    }
+
+    supportingContext.push(
+        isAnalyst
+            ? `Graph state: ${snap.entityCount} entities, ${snap.relCount} relationships (${snap.unreviewedInferred} unreviewed inferred edges).`
+            : `Discovered ${snap.entityCount} items and ${snap.relCount} connections (${snap.unreviewedInferred} still need review).`
+    );
+
+    if (snap.findingCount > 0) {
+        supportingContext.push(
+            isAnalyst
+                ? `Findings inventory: ${snap.findingCount} total (${snap.highSeverityFindingCount} High/Critical, ${snap.lowConfidenceFindingCount} <40% confidence, ${snap.conflictingEv} conflicting evidence flags, ${snap.missingRefs + snap.brokenRefs} missing/broken refs).`
+                : `Findings: ${snap.findingCount} found (${snap.highSeverityFindingCount} high priority, ${snap.conflictingEv} with conflicting evidence).`
+        );
+    }
+
+    if (snap.risk) {
+        supportingContext.push(
+            isAnalyst
+                ? `Composite risk assessment computed (overallRiskScore=${snap.risk.overallRiskScore ?? "N/A"}).`
+                : `A risk score (${snap.risk.overallRiskScore ?? "N/A"}) has already been calculated.`
+        );
+    }
+
+    if (objectivesCount > 0) {
+        supportingContext.push(`Objectives progress: ${completedObjectives}/${objectivesCount} completed.`);
+    }
+
+    if (skippedSteps.length > 0 || blockedSteps.length > 0) {
+        supportingContext.push(
+            `Workflow state: ${completedSteps.length} completed, ${pendingSteps.length} pending, ${skippedSteps.length} skipped, ${blockedSteps.length} blocked.`
+        );
+    }
+
+    let recommendedNextAction = "Review Investigation Path & Finalize Evidence";
+    let reason = "";
+    let expectedOutcome = "";
+    let recommendedModule = "Guided Path";
+    let recommendedTool = "OSINT Investigation Workspace";
+    let priority = "Medium";
+    let confidence = 78;
+
+    if (topPending) {
+        recommendedNextAction = topPending.title;
+        recommendedModule = topPending.targetModule || "Investigation Workspace";
+        recommendedTool = topPending.targetTool || recommendedModule;
+        priority = topPending.priority === "Critical" ? "High" : topPending.priority || "Medium";
+        confidence = snap.hasRecon ? 86 : 90;
+        if (isAnalyst) {
+            reason = `${topPending.rationale} Priority=${topPending.priority}; grounded in ${snap.entityCount} entities, ${snap.findingCount} findings, and ${snap.unreviewedInferred} unreviewed inferred edges.`;
+            expectedOutcome = `${topPending.expectedValue} Produces auditable provenance without mutating existing scores.`;
+        } else {
+            reason = `${topPending.rationale} Focusing on this next will help you move forward safely without missing key clues.`;
+            expectedOutcome = topPending.expectedValue || "Clearer evidence to support your investigation.";
+        }
+    } else if (topBottleneck) {
+        recommendedNextAction = topBottleneck.recommendedResolution || "Resolve Investigation Bottleneck";
+        recommendedModule = "Linked Evidence";
+        recommendedTool = "Evidence & Relationship Reviewer";
+        priority = "High";
+        confidence = 82;
+        reason = isAnalyst
+            ? `All non-blocked steps are resolved, but bottleneck '${topBottleneck.type}' (${topBottleneck.description}) blocks full validation.`
+            : `You have completed the main steps, but one blocker remains: ${topBottleneck.description}`;
+        expectedOutcome = isAnalyst
+            ? "Unblocks downstream correlation/risk validation and restores evidence chain integrity."
+            : "Clears the remaining blocker so your findings are reliable.";
+    } else {
+        confidence = 88;
+        reason = isAnalyst
+            ? "All deterministic path steps are completed or resolved; verify final report traceability and residual low-confidence caveats."
+            : "All guided steps are complete. Review your findings and risk summary before wrapping up.";
+        expectedOutcome = isAnalyst
+            ? "Audit-ready investigation summary with documented limitations."
+            : "A complete, easy-to-follow investigation summary.";
+    }
+
+    const mappedAlternatives = [];
+    for (const alt of (alternativePaths || []).slice(0, 2)) {
+        mappedAlternatives.push({
+            title: alt.title,
+            reason: isAnalyst ? `${alt.reason} (Non-blocking parallel pivot).` : alt.reason,
+            targetModule: alt.targetModule || "Investigation Workspace",
+            recommendedTool: alt.targetTool || alt.targetModule || "OSINT Tool",
+        });
+    }
+    for (const p of pendingSteps.slice(1, 3)) {
+        if (mappedAlternatives.length >= 3) break;
+        mappedAlternatives.push({
+            title: p.title,
+            reason: isAnalyst
+                ? `Alternative ${p.priority}-priority step (${p.category}) available if primary lead is rate-limited or blocked.`
+                : `You can also work on this ${p.priority.toLowerCase()}-priority step next.`,
+            targetModule: p.targetModule || "Investigation Workspace",
+            recommendedTool: p.targetTool || p.targetModule || "OSINT Tool",
+        });
+    }
+    if (mappedAlternatives.length === 0 && blockedSteps.length > 0) {
+        mappedAlternatives.push({
+            title: "Review Blocked Prerequisites & Evidence",
+            reason: isAnalyst
+                ? `${blockedSteps.length} step(s) blocked; inspect prerequisite data in Recon Dossier or Linked Evidence.`
+                : "Check earlier tabs to gather the missing info needed to unlock blocked steps.",
+            targetModule: "Recon Dossier",
+            recommendedTool: "Recon & Evidence Inspector",
+        });
+    }
+
+    const limitations = isAnalyst
+        ? "Recommendation confidence reflects workflow signal strength, NOT finding exploitability. Tools are never auto-executed; confirm scope/authorization before any active probing."
+        : "This suggestion helps guide your next step—it is not a confirmed security finding, and no tools are run automatically without you.";
+
+    return {
+        recommendedNextAction,
+        reason,
+        supportingContext,
+        expectedOutcome,
+        recommendedModule,
+        recommendedTool,
+        priority,
+        confidence,
+        alternativeActions: mappedAlternatives,
+        limitations,
+        guidanceSource: "deterministic",
+        mode: isAnalyst ? "analyst" : "beginner",
+        aiModel: null,
+        dataFingerprint: snap.dataFingerprint,
+    };
+}
+
+async function generateNextStepRecommendations(investigation = {}, options = {}) {
+    const mode = options.mode === "analyst" ? "analyst" : "beginner";
+    const useAi = Boolean(options.useAi);
+    const askFn = options.askFn || askOllama;
+
+    let snap;
+    let steps;
+    let bottlenecks;
+    let alternativePaths;
+
+    if (options._precomputed) {
+        ({ snap, steps, bottlenecks, alternativePaths } = options._precomputed);
+    } else {
+        snap = computeInvestigationSnapshot(investigation);
+        const candidates = buildCandidateSteps(snap, investigation.guidanceState);
+        ({ steps } = mergeStepStates(candidates, investigation.guidanceState, snap.target, snap));
+        const prevStepHistory = Array.isArray(investigation.guidanceState?.stepHistory)
+            ? investigation.guidanceState.stepHistory
+            : [];
+        bottlenecks = detectBottlenecks(snap, steps, prevStepHistory);
+        alternativePaths = buildAlternativePaths(steps, snap);
+    }
+
+    const base = buildDeterministicNextStepRecommendation(investigation, {
+        mode,
+        snap,
+        steps,
+        bottlenecks,
+        alternativePaths,
+    });
+
+    if (!useAi) {
+        return base;
+    }
+
+    const evidenceBlob = JSON.stringify(
+        (investigation.generatedFindings?.findings || []).flatMap((f) => f.evidenceReferences || []).slice(0, 10)
+    );
+    const topStepId = steps.find((s) => s.status === "pending")?.stepId || "complete";
+    const completedCount = steps.filter((s) => s.status === "completed").length;
+    const skippedCount = steps.filter((s) => s.status === "skipped").length;
+
+    const styleInstruction =
+        mode === "analyst"
+            ? "Write in concise technical cybersecurity analyst prose referencing entity/relationship/evidence provenance and limitations."
+            : "Write in clear, beginner-friendly plain language avoiding unexplained jargon.";
+
+    const prompt = [
+        'Return ONLY valid JSON: {"recommendedNextAction":"...","reason":"...","expectedOutcome":"...","limitations":"..."}.',
+        styleInstruction,
+        "Ground your response ONLY in the provided state. Do NOT invent CVEs, evidence, or claim unexecuted actions are completed.",
+        `Target: ${snap.target}`,
+        `Primary Candidate: ${base.recommendedNextAction} (Module: ${base.recommendedModule}, Priority: ${base.priority})`,
+        `Context: ${JSON.stringify(base.supportingContext)}`,
+    ].join("\n");
+
+    const runAsk = () =>
+        askFn(prompt, null, {
+            taskName: `phase5-next-step-${mode}`,
+            timeout: 30000,
+            numPredict: 260,
+            temperature: 0.1,
+            format: "json",
+            systemPrompt:
+                'You are an OSINT investigation advisor. Output ONLY JSON {"recommendedNextAction","reason","expectedOutcome","limitations"}.',
+        });
+
+    try {
+        let aiRes;
+        if (askFn === askOllama) {
+            const cacheKey = aiCache.createKey(
+                "p5NextStepRec",
+                `${snap.dataFingerprint}:${mode}:${topStepId}:${completedCount}:${skippedCount}`
+            );
+            const cached = await aiCache.wrap(cacheKey, runAsk, 15 * 60 * 1000);
+            aiRes = cached?.data;
+        } else {
+            aiRes = await runAsk();
+        }
+
+        if (aiRes && aiRes.success) {
+            const validated = validateAiNextStepRecommendation(aiRes.response, evidenceBlob);
+            if (validated) {
+                return {
+                    ...base,
+                    recommendedNextAction: validated.recommendedNextAction,
+                    reason: validated.reason,
+                    expectedOutcome: validated.expectedOutcome,
+                    limitations: validated.limitations,
+                    guidanceSource: "ai_enriched",
+                    aiModel: aiRes.model || "qwen3:4b",
+                };
+            }
+        }
+        return { ...base, guidanceSource: "deterministic_fallback" };
+    } catch {
+        return { ...base, guidanceSource: "deterministic_fallback" };
+    }
+}
+
 module.exports = {
     generateInvestigationPath,
+    generateNextStepRecommendations,
     updateGuidanceStepStatus,
     validateAiRationales,
+    validateAiNextStepRecommendation,
     computeInvestigationSnapshot,
     detectBottlenecks,
     buildAlternativePaths,
+    sanitizeUntrustedText,
 };

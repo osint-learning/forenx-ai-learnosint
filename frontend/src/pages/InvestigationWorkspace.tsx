@@ -46,11 +46,12 @@ export const InvestigationWorkspace: React.FC = () => {
 
   // Active side-panel tab
   const [activeTab, setActiveTab] = useState<'mentor' | 'findings' | 'evidence' | 'tools' | 'timeline' | 'correlation' | 'risk' | 'correlated-findings' | 'attack-surface' | 'investigation-graph' | 'relationships' | 'guided-path'>('mentor');
-  const [experienceLevel, setExperienceLevel] = useState<'standard' | 'beginner'>('standard');
+  const [experienceLevel, setExperienceLevel] = useState<'beginner' | 'analyst'>('beginner');
   const [isUpdatingMode, setIsUpdatingMode] = useState<boolean>(false);
   const [modeFeedback, setModeFeedback] = useState<string | null>(null);
   const [guidancePathData, setGuidancePathData] = useState<any>(null);
   const [isLoadingGuidancePath, setIsLoadingGuidancePath] = useState<boolean>(false);
+  const [isRefreshingRecs, setIsRefreshingRecs] = useState<boolean>(false);
   const [guidancePathError, setGuidancePathError] = useState<string | null>(null);
   const [relationshipsData, setRelationshipsData] = useState<any>(null);
   const [isLoadingRelationships, setIsLoadingRelationships] = useState<boolean>(false);
@@ -145,14 +146,12 @@ export const InvestigationWorkspace: React.FC = () => {
       if ((data as any).generatedFindings?.evidenceCatalog) setEvidenceCatalog((data as any).generatedFindings.evidenceCatalog);
       if ((data as any).generatedFindings?.evidenceValidation) setEvidenceValidation((data as any).generatedFindings.evidenceValidation);
       if ((data as any).attackSurfaceMap) setAttackSurfaceData((data as any).attackSurfaceMap);
-      const savedLevel = (data as any).experienceLevel === 'beginner' ? 'beginner' : 'standard';
+      const savedLevel: 'beginner' | 'analyst' = (data as any).experienceLevel === 'analyst' ? 'analyst' : 'beginner';
       setExperienceLevel(savedLevel);
       if ((data as any).guidanceState?.activePath) {
         setGuidancePathData((data as any).guidanceState.activePath);
       }
-      if (savedLevel === 'beginner') {
-        OsintService.getGuidancePath(id, 'beginner').then((gp) => setGuidancePathData(gp)).catch(() => {});
-      }
+      OsintService.getGuidancePath(id, savedLevel).then((gp) => setGuidancePathData(gp)).catch(() => {});
 
       // Restore hint state if attempts exist
       if (data.answerAttempts && data.answerAttempts.length > 0) {
@@ -380,7 +379,7 @@ export const InvestigationWorkspace: React.FC = () => {
     }
   };
 
-  const loadGuidancePath = async (modeOverride?: 'beginner' | 'standard') => {
+  const loadGuidancePath = async (modeOverride?: 'beginner' | 'analyst') => {
     if (!investigation?._id) return;
     try {
       setIsLoadingGuidancePath(true);
@@ -408,20 +407,36 @@ export const InvestigationWorkspace: React.FC = () => {
     }
   };
 
+  const handleRefreshRecommendations = async (useAi = true) => {
+    if (!investigation?._id) return;
+    try {
+      setIsRefreshingRecs(true);
+      setGuidancePathError(null);
+      const rec = await OsintService.refreshGuidanceRecommendations(investigation._id, useAi, experienceLevel);
+      setGuidancePathData((prev: any) =>
+        prev ? { ...prev, nextStepRecommendations: rec } : prev
+      );
+    } catch (err: any) {
+      setGuidancePathError(err?.message || 'Failed to refresh next-step recommendations.');
+    } finally {
+      setIsRefreshingRecs(false);
+    }
+  };
+
   const handleUpdateGuidanceStep = async (stepId: string, status: 'pending' | 'completed' | 'skipped') => {
     if (!investigation?._id) return;
     await OsintService.updateGuidanceStep(investigation._id, stepId, status);
     await loadGuidancePath();
   };
 
-  const handleToggleExperienceMode = async (nextMode: 'standard' | 'beginner') => {
+  const handleToggleExperienceMode = async (nextMode: 'beginner' | 'analyst') => {
     if (!investigation?._id || nextMode === experienceLevel || isUpdatingMode) return;
     try {
       setIsUpdatingMode(true);
       setModeFeedback(null);
       await OsintService.updateGuidanceMode(investigation._id, nextMode);
       setExperienceLevel(nextMode);
-      setModeFeedback(`Switched to ${nextMode === 'beginner' ? 'Beginner' : 'Standard'} Mode`);
+      setModeFeedback(`Switched to ${nextMode === 'beginner' ? 'Beginner' : 'Analyst'} Mode`);
       await loadGuidancePath(nextMode);
     } catch (err: any) {
       setModeFeedback(err?.message || 'Failed to switch mode.');
@@ -741,18 +756,6 @@ export const InvestigationWorkspace: React.FC = () => {
             <button
               type="button"
               disabled={isUpdatingMode}
-              onClick={() => handleToggleExperienceMode('standard')}
-              className={`px-2.5 py-1 rounded transition-colors cursor-pointer ${
-                experienceLevel === 'standard'
-                  ? 'bg-[#7efeff]/20 text-[#7efeff] font-bold'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Standard Mode
-            </button>
-            <button
-              type="button"
-              disabled={isUpdatingMode}
               onClick={() => handleToggleExperienceMode('beginner')}
               className={`px-2.5 py-1 rounded transition-colors cursor-pointer ${
                 experienceLevel === 'beginner'
@@ -761,6 +764,18 @@ export const InvestigationWorkspace: React.FC = () => {
               }`}
             >
               Beginner Mode
+            </button>
+            <button
+              type="button"
+              disabled={isUpdatingMode}
+              onClick={() => handleToggleExperienceMode('analyst')}
+              className={`px-2.5 py-1 rounded transition-colors cursor-pointer ${
+                experienceLevel === 'analyst'
+                  ? 'bg-[#7efeff]/20 text-[#7efeff] font-bold'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Analyst Mode
             </button>
           </div>
           {modeFeedback && (
@@ -1921,7 +1936,7 @@ export const InvestigationWorkspace: React.FC = () => {
               <button
                 onClick={() => {
                   setActiveTab('guided-path');
-                  if (!guidancePathData && !isLoadingGuidancePath) {
+                  if (!isLoadingGuidancePath) {
                     loadGuidancePath();
                   }
                 }}
@@ -2555,8 +2570,10 @@ export const InvestigationWorkspace: React.FC = () => {
                   data={guidancePathData}
                   experienceLevel={experienceLevel}
                   isLoading={isLoadingGuidancePath}
+                  isRefreshingRecs={isRefreshingRecs}
                   error={guidancePathError}
                   onRefresh={handleRefreshGuidancePath}
+                  onRefreshRecommendations={handleRefreshRecommendations}
                   onUpdateStep={handleUpdateGuidanceStep}
                   onNavigateModule={navigateToGuidanceModule}
                 />

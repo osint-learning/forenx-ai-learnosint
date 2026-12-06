@@ -657,17 +657,31 @@ async resetLabProgress(
     return response.data?.data;
   },
 
-  async getGuidancePath(id: string, mode?: "beginner" | "standard"): Promise<any> {
+  async getGuidancePath(id: string, mode?: "beginner" | "analyst"): Promise<any> {
     requireToken("Please login to fetch investigation path.");
     const qs = mode ? `?mode=${encodeURIComponent(mode)}` : "";
     const response = await apiClient.get(`/investigations/${id}/guidance/path${qs}`);
     return response.data?.data;
   },
 
-  async refreshGuidancePath(id: string, useAi = false, mode?: "beginner" | "standard"): Promise<any> {
+  async refreshGuidancePath(id: string, useAi = false, mode?: "beginner" | "analyst"): Promise<any> {
     requireToken("Please login to refresh investigation path.");
     const response = await apiClient.post(
       `/investigations/${id}/guidance/path/refresh`,
+      { useAi, mode },
+      { timeout: useAi ? 60000 : 15000 }
+    );
+    return response.data?.data;
+  },
+
+  async refreshGuidanceRecommendations(
+    id: string,
+    useAi = true,
+    mode?: "beginner" | "analyst"
+  ): Promise<any> {
+    requireToken("Please login to refresh next-step recommendations.");
+    const response = await apiClient.post(
+      `/investigations/${id}/guidance/recommendations/refresh`,
       { useAi, mode },
       { timeout: useAi ? 60000 : 15000 }
     );
@@ -688,7 +702,7 @@ async resetLabProgress(
     return response.data;
   },
 
-  async updateGuidanceMode(id: string, experienceLevel: "beginner" | "standard"): Promise<any> {
+  async updateGuidanceMode(id: string, experienceLevel: "beginner" | "analyst"): Promise<any> {
     requireToken("Please login to update experience mode.");
     const response = await apiClient.patch(`/investigations/${id}/guidance/mode`, { experienceLevel });
     return response.data?.data;
@@ -698,12 +712,13 @@ async resetLabProgress(
     id: string,
     toolName: string,
     command: string,
-    useAi = false
+    useAi = false,
+    mode?: "beginner" | "analyst"
   ): Promise<any> {
     requireToken("Please login to explain command.");
     const response = await apiClient.post(
       `/investigations/${id}/guidance/explain-command`,
-      { toolName, command, useAi },
+      { toolName, command, useAi, mode },
       { timeout: useAi ? 45000 : 15000 }
     );
     return response.data?.data;
