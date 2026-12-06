@@ -6,6 +6,11 @@ const { generateCorrelatedFindingsReport } = require("../services/investigation/
 const { buildFindingExplanation, enrichExplanationWithAi } = require("../services/investigation/findings/findingExplanationEngine");
 const { buildAttackSurfaceMap } = require("../services/investigation/attackSurfaceService");
 const { buildInvestigationGraph } = require("../services/investigation/investigationGraphService");
+const {
+    buildInvestigationRelationships,
+    reviewInvestigationRelationship,
+} = require("../services/investigation/investigationRelationshipsService");
+const { buildInvestigationTimeline } = require("../services/investigation/investigationTimelineService");
 
 async function loadOwnedInvestigation(id, userId) {
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -261,6 +266,93 @@ const getInvestigationGraphEndpoint = asyncHandler(async (req, res) => {
     }
 });
 
+// @desc    Get Phase 4 Investigation Relationships explorer payload
+// @route   GET /api/investigations/:id/relationships
+// @access  Private
+const getInvestigationRelationshipsEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const data = buildInvestigationRelationships(investigation.toObject(), {
+            search: req.query.search,
+            entityType: req.query.entityType,
+            relType: req.query.relType,
+            confidenceCategory: req.query.confidenceCategory,
+            observationKind: req.query.observationKind,
+            reviewStatus: req.query.reviewStatus,
+        });
+
+        res.json({
+            success: true,
+            data,
+        });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to retrieve investigation relationships",
+        });
+    }
+});
+
+// @desc    Record analyst review (Reviewed / Disputed) for an investigation relationship
+// @route   POST /api/investigations/:id/relationships/:relationshipId/review
+// @access  Private
+const reviewInvestigationRelationshipEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const { action, note } = req.body || {};
+
+        const { updatedReviews, auditRecord, relationship } = reviewInvestigationRelationship({
+            investigation: investigation.toObject(),
+            relationshipId: req.params.relationshipId,
+            action,
+            note,
+            userId: req.user?._id,
+        });
+
+        investigation.relationshipReviews = updatedReviews;
+        investigation.markModified("relationshipReviews");
+        await investigation.save();
+
+        res.json({
+            success: true,
+            auditRecord,
+            data: relationship,
+        });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to record relationship review",
+        });
+    }
+});
+
+// @desc    Get Phase 4 chronological Investigation Timeline
+// @route   GET /api/investigations/:id/timeline
+// @access  Private
+const getInvestigationTimelineEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const data = buildInvestigationTimeline(investigation.toObject(), {
+            dateFrom: req.query.dateFrom,
+            dateTo: req.query.dateTo,
+            category: req.query.category,
+            sourceModule: req.query.sourceModule,
+            entity: req.query.entity,
+            severity: req.query.severity,
+        });
+
+        res.json({
+            success: true,
+            data,
+        });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to retrieve investigation timeline",
+        });
+    }
+});
+
 module.exports = {
     generateFindingsEndpoint,
     getAdvancedCorrelatedFindings,
@@ -269,4 +361,7 @@ module.exports = {
     getEvidenceLinksEndpoint,
     getAttackSurfaceEndpoint,
     getInvestigationGraphEndpoint,
+    getInvestigationRelationshipsEndpoint,
+    reviewInvestigationRelationshipEndpoint,
+    getInvestigationTimelineEndpoint,
 };

@@ -7,6 +7,8 @@ import { InvestigationReportModal } from '../components/investigations/Investiga
 import { ReconnaissanceResultsViewer } from '../components/investigations/ReconnaissanceResultsViewer';
 import { AttackSurfaceGraph } from '../components/investigation/AttackSurfaceGraph';
 import { InvestigationGraph } from '../components/investigation/InvestigationGraph';
+import { InvestigationRelationships } from '../components/investigation/InvestigationRelationships';
+import { InvestigationTimeline } from '../components/investigation/InvestigationTimeline';
 import { OsintService } from '../services/api';
 import type { InvestigationRecord } from '../types';
 import { cleanTerminalOutput } from '../utils/terminalOutputFormatter';
@@ -41,7 +43,15 @@ export const InvestigationWorkspace: React.FC = () => {
   const [error, setError] = useState<string>('');
 
   // Active side-panel tab
-  const [activeTab, setActiveTab] = useState<'mentor' | 'findings' | 'evidence' | 'tools' | 'timeline' | 'correlation' | 'risk' | 'correlated-findings' | 'attack-surface' | 'investigation-graph'>('mentor');
+  const [activeTab, setActiveTab] = useState<'mentor' | 'findings' | 'evidence' | 'tools' | 'timeline' | 'correlation' | 'risk' | 'correlated-findings' | 'attack-surface' | 'investigation-graph' | 'relationships'>('mentor');
+  const [relationshipsData, setRelationshipsData] = useState<any>(null);
+  const [isLoadingRelationships, setIsLoadingRelationships] = useState<boolean>(false);
+  const [relationshipsError, setRelationshipsError] = useState<string | null>(null);
+  const [graphFocusEdgeId, setGraphFocusEdgeId] = useState<string | null>(null);
+  const [graphFocusNodeId, setGraphFocusNodeId] = useState<string | null>(null);
+  const [timelineData, setTimelineData] = useState<any>(null);
+  const [isLoadingTimeline, setIsLoadingTimeline] = useState<boolean>(false);
+  const [timelineError, setTimelineError] = useState<string | null>(null);
   const [investigationGraphData, setInvestigationGraphData] = useState<any>(null);
   const [isLoadingInvestigationGraph, setIsLoadingInvestigationGraph] = useState<boolean>(false);
   const [investigationGraphError, setInvestigationGraphError] = useState<string | null>(null);
@@ -323,6 +333,52 @@ export const InvestigationWorkspace: React.FC = () => {
       setInvestigationGraphError(err?.message || 'Failed to load investigation graph.');
     } finally {
       setIsLoadingInvestigationGraph(false);
+    }
+  };
+
+  const loadRelationships = async () => {
+    if (!investigation?._id) return;
+    try {
+      setIsLoadingRelationships(true);
+      setRelationshipsError(null);
+      const data = await OsintService.getInvestigationRelationships(investigation._id);
+      setRelationshipsData(data);
+    } catch (err: any) {
+      setRelationshipsError(err?.message || 'Failed to load investigation relationships.');
+    } finally {
+      setIsLoadingRelationships(false);
+    }
+  };
+
+  const loadTimeline = async () => {
+    if (!investigation?._id) return;
+    try {
+      setIsLoadingTimeline(true);
+      setTimelineError(null);
+      const data = await OsintService.getInvestigationTimeline(investigation._id);
+      setTimelineData(data);
+    } catch (err: any) {
+      setTimelineError(err?.message || 'Failed to load investigation timeline.');
+    } finally {
+      setIsLoadingTimeline(false);
+    }
+  };
+
+  const handleReviewRelationship = async (relationshipId: string, action: 'Reviewed' | 'Disputed', note: string) => {
+    if (!investigation?._id) return;
+    const res = await OsintService.reviewInvestigationRelationship(investigation._id, relationshipId, action, note);
+    if (res?.data) {
+      setRelationshipsData((prev: any) =>
+        prev
+          ? {
+              ...prev,
+              relationships: (prev.relationships || []).map((r: any) =>
+                r.id === relationshipId ? res.data : r
+              ),
+            }
+          : prev
+      );
+      loadRelationships();
     }
   };
 
@@ -1590,7 +1646,12 @@ export const InvestigationWorkspace: React.FC = () => {
               </button>
 
               <button
-                onClick={() => setActiveTab('timeline')}
+                onClick={() => {
+                  setActiveTab('timeline');
+                  if (!timelineData && !isLoadingTimeline) {
+                    loadTimeline();
+                  }
+                }}
                 className={`py-1.5 px-1 rounded text-center transition-all cursor-pointer font-bold ${
                   activeTab === 'timeline'
                     ? 'bg-[#00ff99]/20 text-[#00ff99] border border-[#00ff99]/40'
@@ -1678,6 +1739,22 @@ export const InvestigationWorkspace: React.FC = () => {
                 }`}
               >
                 INVESTIGATION GRAPH
+              </button>
+
+              <button
+                onClick={() => {
+                  setActiveTab('relationships');
+                  if (!relationshipsData && !isLoadingRelationships) {
+                    loadRelationships();
+                  }
+                }}
+                className={`py-1.5 px-2 rounded text-center transition-all cursor-pointer font-bold ${
+                  activeTab === 'relationships'
+                    ? 'bg-cyan-500/20 text-[#7efeff] border border-[#7efeff]/40'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                RELATIONSHIPS
               </button>
             </div>
 
@@ -1810,16 +1887,26 @@ export const InvestigationWorkspace: React.FC = () => {
 
             {/* TAB CONTENT: TIMELINE */}
             {activeTab === 'timeline' && (
-              <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1 text-xs font-mono">
-                {(investigation.investigationTimeline || []).map((ev: any, idx: number) => (
-                  <div key={idx} className="p-2.5 rounded bg-black/40 border border-white/5 space-y-0.5">
-                    <div className="flex items-center justify-between text-[10px]">
-                      <span className="text-[#00ff99] font-bold">{ev.event}</span>
-                      <span className="text-slate-500">{ev.timestamp ? new Date(ev.timestamp).toLocaleTimeString() : `#${idx + 1}`}</span>
-                    </div>
-                    <p className="text-[10px] text-slate-300">{ev.description}</p>
+              <div className="space-y-3 max-h-[560px] overflow-y-auto pr-1 text-xs">
+                {timelineError && (
+                  <div className="p-2.5 rounded bg-red-950/50 border border-red-500/40 text-red-200 text-[11px] font-mono">
+                    {timelineError}
                   </div>
-                ))}
+                )}
+                <InvestigationTimeline
+                  data={timelineData}
+                  isLoading={isLoadingTimeline}
+                  onRefresh={loadTimeline}
+                  onNavigateFinding={() => {
+                    setActiveTab('correlated-findings');
+                    if (correlatedFindingsList === null && !isLoadingGenFindings) loadCorrelatedFindings(false);
+                  }}
+                  onNavigateEvidence={() => setActiveTab('evidence')}
+                  onNavigateGraph={() => {
+                    setActiveTab('investigation-graph');
+                    if (!investigationGraphData && !isLoadingInvestigationGraph) loadInvestigationGraph();
+                  }}
+                />
               </div>
             )}
 
@@ -2250,6 +2337,36 @@ export const InvestigationWorkspace: React.FC = () => {
                   isLoading={isLoadingInvestigationGraph}
                   onRefresh={loadInvestigationGraph}
                   onNavigateSource={navigateToEvidenceOrigin}
+                  focusedEdgeId={graphFocusEdgeId}
+                  focusedNodeId={graphFocusNodeId}
+                />
+              </div>
+            )}
+
+            {/* TAB CONTENT: INVESTIGATION RELATIONSHIPS */}
+            {activeTab === 'relationships' && (
+              <div className="space-y-3 max-h-[560px] overflow-y-auto pr-1 text-xs">
+                {relationshipsError && (
+                  <div className="p-2.5 rounded bg-red-950/50 border border-red-500/40 text-red-200 text-[11px] font-mono">
+                    {relationshipsError}
+                  </div>
+                )}
+                <InvestigationRelationships
+                  data={relationshipsData}
+                  isLoading={isLoadingRelationships}
+                  onRefresh={loadRelationships}
+                  onReview={handleReviewRelationship}
+                  onOpenInGraph={(relId, srcId) => {
+                    setGraphFocusEdgeId(relId);
+                    setGraphFocusNodeId(srcId);
+                    setActiveTab('investigation-graph');
+                    if (!investigationGraphData && !isLoadingInvestigationGraph) loadInvestigationGraph();
+                  }}
+                  onOpenFindings={() => {
+                    setActiveTab('correlated-findings');
+                    if (correlatedFindingsList === null && !isLoadingGenFindings) loadCorrelatedFindings(false);
+                  }}
+                  onOpenEvidence={() => setActiveTab('evidence')}
                 />
               </div>
             )}

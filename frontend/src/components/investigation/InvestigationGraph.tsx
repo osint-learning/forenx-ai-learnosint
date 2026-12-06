@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 
 export interface InvestigationGraphNode {
   id: string;
@@ -98,6 +98,8 @@ interface InvestigationGraphProps {
   isLoading?: boolean;
   onRefresh?: () => void;
   onNavigateSource?: (sourceModule: string) => void;
+  focusedEdgeId?: string | null;
+  focusedNodeId?: string | null;
 }
 
 function findShortestPath(
@@ -157,6 +159,8 @@ export const InvestigationGraph: React.FC<InvestigationGraphProps> = ({
   isLoading = false,
   onRefresh,
   onNavigateSource,
+  focusedEdgeId = null,
+  focusedNodeId = null,
 }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [nodeTypeFilter, setNodeTypeFilter] = useState("All");
@@ -181,6 +185,16 @@ export const InvestigationGraph: React.FC<InvestigationGraphProps> = ({
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (focusedEdgeId) {
+      setSelectedEdgeId(focusedEdgeId);
+      setSelectedNodeId(null);
+    } else if (focusedNodeId) {
+      setSelectedNodeId(focusedNodeId);
+      setSelectedEdgeId(null);
+    }
+  }, [focusedEdgeId, focusedNodeId]);
   const [collapsedBranchIds, setCollapsedBranchIds] = useState<string[]>([]);
   const [expandedFocusIds, setExpandedFocusIds] = useState<string[]>([]);
 

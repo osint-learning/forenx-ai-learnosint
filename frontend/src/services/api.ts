@@ -631,6 +631,32 @@ async resetLabProgress(
     return response.data?.data;
   },
 
+  async getInvestigationRelationships(id: string): Promise<any> {
+    requireToken("Please login to fetch investigation relationships.");
+    const response = await apiClient.get(`/investigations/${id}/relationships`);
+    return response.data?.data;
+  },
+
+  async reviewInvestigationRelationship(
+    id: string,
+    relationshipId: string,
+    action: "Reviewed" | "Disputed",
+    note: string
+  ): Promise<any> {
+    requireToken("Please login to review relationship.");
+    const response = await apiClient.post(
+      `/investigations/${id}/relationships/${encodeURIComponent(relationshipId)}/review`,
+      { action, note }
+    );
+    return response.data;
+  },
+
+  async getInvestigationTimeline(id: string): Promise<any> {
+    requireToken("Please login to fetch investigation timeline.");
+    const response = await apiClient.get(`/investigations/${id}/timeline`);
+    return response.data?.data;
+  },
+
   async explainCorrelatedFinding(id: string, findingId: string, useAi = false): Promise<any> {
     requireToken("Please login to explain finding.");
     const response = await apiClient.post(
