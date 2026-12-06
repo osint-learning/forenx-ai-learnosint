@@ -9,6 +9,18 @@ const {
   validateAndCatalogEvidence,
   cleanEvidenceList,
 } = require("../services/investigation/findings/findingEvidenceMapper");
+const {
+  classifyFindingConfidence,
+  calculateFindingConfidence,
+  recalculateFindingConfidence,
+} = require("../services/investigation/findings/findingConfidenceEngine");
+const {
+  validateSingleFinding,
+  validateFindingsBatch,
+} = require("../services/investigation/findings/findingValidator");
+const {
+  deduplicateFindingsWithAudit,
+} = require("../services/investigation/findings/findingDeduplicator");
 const { assessInvestigationRisk } = require("../services/investigation/risk/riskAssessmentEngine");
 
 const EXPLANATION_KEYS = [
@@ -259,6 +271,246 @@ async function runTests() {
   assert.strictEqual(linkedReconAssessment.riskScore, baseReconAssessment.riskScore, "Risk score must remain unchanged");
   assert.strictEqual(linkedRisk.assessments.length, baseRisk.assessments.length, "Assessment count must not double-count generatedFindings");
   assert.ok(Array.isArray(linkedReconAssessment.linkedCorrelatedFindings) && linkedReconAssessment.linkedCorrelatedFindings.length > 0, "linkedCorrelatedFindings should link matching generated finding");
+
+  // 10. Advanced Confidence Scoring (Task 2) - all 5 categories and exact boundaries
+  assert.strictEqual(classifyFindingConfidence(100), "Very High");
+  assert.strictEqual(classifyFindingConfidence(90), "Very High");
+  assert.strictEqual(classifyFindingConfidence(89), "High");
+  assert.strictEqual(classifyFindingConfidence(70), "High");
+  assert.strictEqual(classifyFindingConfidence(69), "Moderate");
+  assert.strictEqual(classifyFindingConfidence(40), "Moderate");
+  assert.strictEqual(classifyFindingConfidence(39), "Low");
+  assert.strictEqual(classifyFindingConfidence(1), "Low");
+  assert.strictEqual(classifyFindingConfidence(0), "Insufficient Evidence");
+
+  // 10b. Low confidence (1-39) and Insufficient Evidence (0) validation consistency
+  const lowConfValidation = validateSingleFinding({
+    findingId: "f-low-conf",
+    category: "OSINT Discovery Lead",
+    title: "Low Confidence Lead on example.com",
+    description: "Weak indirect observation.",
+    severity: "Informational",
+    confidence: 25,
+    status: "Observed Lead",
+    firstObserved: "2026-12-06T00:00:00.000Z",
+    sourceModules: ["robots.txt"],
+    evidenceReferences: ["/internal path in robots.txt"],
+  });
+  assert.strictEqual(lowConfValidation.validationStatus, "Valid with Warnings");
+  assert.ok(lowConfValidation.validationWarnings.some((w) => /Low confidence/i.test(w)));
+
+  const zeroConfNonConfirmed = validateSingleFinding({
+    findingId: "f-zero-ok",
+    category: "OSINT Discovery Lead",
+    title: "Unverified Lead on example.com",
+    description: "Insufficient corroboration.",
+    severity: "Informational",
+    confidence: 0,
+    status: "Insufficient Evidence",
+    firstObserved: "2026-12-06T00:00:00.000Z",
+    sourceModules: ["Manual Evidence"],
+    evidenceReferences: ["Unverified note"],
+  });
+  assert.strictEqual(zeroConfNonConfirmed.validationStatus, "Valid with Warnings");
+  assert.ok(zeroConfNonConfirmed.validationWarnings.some((w) => /Insufficient Evidence/i.test(w)));
+
+  const zeroConfConfirmedRejected = validateSingleFinding({
+    findingId: "f-zero-bad",
+    category: "Web Security Configuration Weakness",
+    title: "Missing CSP",
+    description: "Claimed confirmed with 0 confidence.",
+    severity: "High",
+    confidence: 0,
+    status: "Confirmed Finding",
+    firstObserved: "2026-12-06T00:00:00.000Z",
+    sourceModules: ["Manual Evidence"],
+    evidenceReferences: ["Unverified note"],
+  });
+  assert.strictEqual(zeroConfConfirmedRejected.validationStatus, "Invalid");
+  assert.ok(zeroConfConfirmedRejected.validationErrors.some((e) => /cannot be presented as a confirmed/i.test(e)));
+
+  const now = new Date("2026-12-06T00:00:00.000Z");
+  const freshConf = calculateFindingConfidence({
+    sourceModules: ["Domain & DNS", "SSL/TLS Inspector"],
+    directObservation: true,
+    evidenceTimestamps: ["2026-12-05T00:00:00.000Z"],
+    referenceTime: now,
+  });
+  const staleConf = calculateFindingConfidence({
+    sourceModules: ["Domain & DNS", "SSL/TLS Inspector"],
+    directObservation: true,
+    evidenceTimestamps: ["2026-10-01T00:00:00.000Z"],
+    referenceTime: now,
+  });
+  assert.ok(freshConf.score > staleConf.score, "Stale evidence (>30d) must reduce confidence");
+  assert.ok(Array.isArray(freshConf.breakdown.contributions) && freshConf.breakdown.contributions.length >= 5);
+
+  const dupLinked = calculateFindingConfidence({
+    sourceModules: ["Domain & DNS"],
+    directObservation: true,
+    linkedEvidence: [
+      { evidenceId: "ev_1", sourceModule: "Domain & DNS", description: "A 93.184.216.34", verificationStatus: "Verified" },
+      { evidenceId: "ev_1", sourceModule: "Domain & DNS", description: "A 93.184.216.34", verificationStatus: "Verified" },
+    ],
+  });
+  assert.strictEqual(dupLinked.breakdown.supportingEvidenceCount, 1, "Duplicate linkedEvidence must not inflate supporting count");
+
+  // 11. Finding Validation Engine (Task 3)
+  const invalidMissing = validateSingleFinding({ title: "Only title" });
+  assert.strictEqual(invalidMissing.validationStatus, "Invalid");
+  assert.ok(invalidMissing.validationErrors.length >= 4);
+
+  const invalidSeverityAndConf = validateSingleFinding({
+    findingId: "f-bad-1",
+    category: "Web Security Configuration Weakness",
+    title: "Confirmed exploit CVE-2026-99999 on example.com",
+    description: "Active breach confirmed.",
+    severity: "SuperCritical",
+    confidence: 150,
+    firstObserved: "2026-12-06T00:00:00.000Z",
+    sourceModules: ["Security Header Analysis"],
+    evidenceReferences: ["Missing CSP"],
+  });
+  assert.strictEqual(invalidSeverityAndConf.validationStatus, "Invalid");
+  assert.ok(invalidSeverityAndConf.validationErrors.some((e) => /Invalid severity/i.test(e)));
+  assert.ok(invalidSeverityAndConf.validationErrors.some((e) => /Invalid confidence/i.test(e)));
+  assert.ok(invalidSeverityAndConf.validationErrors.some((e) => /Unsupported/i.test(e)));
+
+  const batchWithInvalid = validateFindingsBatch([
+    {
+      findingId: "f-broken-ref",
+      category: "Domain Infrastructure Exposure",
+      title: "Broken Ref Finding",
+      description: "Has broken entity reference.",
+      severity: "Low",
+      confidence: 80,
+      firstObserved: "2026-12-06T00:00:00.000Z",
+      sourceModules: ["Domain & DNS"],
+      evidenceReferences: ["A 93.184.216.34"],
+      supportingEntities: ["ent_missing_999"],
+    },
+  ], { entities: [{ id: "ent_valid_1" }], relationships: [] });
+  assert.strictEqual(batchWithInvalid.validFindings.length, 0, "Invalid finding with broken entity ref must be rejected");
+  assert.strictEqual(batchWithInvalid.rejectedFindings.length, 1);
+
+  // 12. Advanced Deduplication (Task 4)
+  const semanticDupResult = deduplicateFindingsWithAudit([
+    {
+      findingId: "f-sem-1",
+      investigationId: "inv-A",
+      category: "Web Security Configuration Weakness",
+      title: "Missing Content-Security-Policy on example.com",
+      description: "CSP header is missing.",
+      affectedAssets: ["example.com"],
+      severity: "Medium",
+      confidence: 85,
+      sourceModules: ["Security Header Analysis"],
+      evidenceReferences: ["Missing CSP"],
+      linkedEvidence: [{ evidenceId: "ev_a", sourceModule: "Security Header Analysis", description: "Missing CSP", verificationStatus: "Verified" }],
+    },
+    {
+      findingId: "f-sem-2",
+      investigationId: "inv-A",
+      category: "Web Security Configuration Weakness",
+      title: "Absent CSP Header Detected on example.com",
+      description: "Content-Security-Policy is absent.",
+      affectedAssets: ["example.com"],
+      severity: "Medium",
+      confidence: 82,
+      sourceModules: ["Website Inspector"],
+      evidenceReferences: ["No CSP header in HTTP response"],
+      linkedEvidence: [{ evidenceId: "ev_b", sourceModule: "Website Inspector", description: "No CSP header in HTTP response", verificationStatus: "Verified" }],
+    },
+    {
+      findingId: "f-other-inv",
+      investigationId: "inv-B",
+      category: "Web Security Configuration Weakness",
+      title: "Missing Content-Security-Policy on example.com",
+      description: "CSP header is missing in inv-B.",
+      affectedAssets: ["example.com"],
+      severity: "Medium",
+      confidence: 85,
+      sourceModules: ["Security Header Analysis"],
+      evidenceReferences: ["Missing CSP"],
+      linkedEvidence: [{ evidenceId: "ev_c", sourceModule: "Security Header Analysis", description: "Missing CSP", verificationStatus: "Verified" }],
+    },
+  ]);
+  assert.strictEqual(semanticDupResult.findings.length, 2, "Semantic duplicates in inv-A should merge; inv-B must stay isolated");
+  const mergedInvA = semanticDupResult.findings.find((f) => f.investigationId === "inv-A");
+  assert.strictEqual(mergedInvA.linkedEvidence.length, 2, "All linked evidence must be preserved after merge");
+  assert.strictEqual(mergedInvA.deduplication.status, "Merged");
+  assert.deepStrictEqual(mergedInvA.deduplication.mergedFindingIds, ["f-sem-2"]);
+
+  // Same-source duplicate merge preserves all evidence references without inflating confidence
+  const sameSourceBase = calculateFindingConfidence({ sourceModules: ["Security Header Analysis"], directObservation: true, evidenceCount: 1 });
+  const sameSourceDup = deduplicateFindingsWithAudit([
+    {
+      findingId: "f-ss-1",
+      investigationId: "inv-S",
+      category: "Web Security Configuration Weakness",
+      title: "Missing Content-Security-Policy on example.com",
+      description: "CSP missing.",
+      affectedAssets: ["example.com"],
+      severity: "Medium",
+      confidence: sameSourceBase.score,
+      sourceModules: ["Security Header Analysis"],
+      evidenceReferences: ["Missing CSP header (obs 1)"],
+      linkedEvidence: [{ evidenceId: "ev_ss1", sourceModule: "Security Header Analysis", description: "Missing CSP header (obs 1)", verificationStatus: "Verified" }],
+    },
+    {
+      findingId: "f-ss-2",
+      investigationId: "inv-S",
+      category: "Web Security Configuration Weakness",
+      title: "Missing Content-Security-Policy on example.com",
+      description: "CSP missing.",
+      affectedAssets: ["example.com"],
+      severity: "Medium",
+      confidence: sameSourceBase.score,
+      sourceModules: ["Security Header Analysis"],
+      evidenceReferences: ["Missing CSP header (obs 2)"],
+      linkedEvidence: [{ evidenceId: "ev_ss2", sourceModule: "Security Header Analysis", description: "Missing CSP header (obs 2)", verificationStatus: "Verified" }],
+    },
+  ]);
+  assert.strictEqual(sameSourceDup.findings.length, 1);
+  assert.strictEqual(sameSourceDup.findings[0].evidenceReferences.length, 2, "Every valid evidenceReference must be preserved");
+  assert.strictEqual(sameSourceDup.findings[0].linkedEvidence.length, 2, "Every valid linkedEvidence must be preserved");
+  assert.strictEqual(sameSourceDup.findings[0].confidence, sameSourceBase.score, "Same-source deduplication must not inflate confidence");
+
+  // Contradictory observation test
+  const conflictMerge = deduplicateFindingsWithAudit([
+    {
+      findingId: "f-con-1",
+      investigationId: "inv-A",
+      category: "Web Security Configuration Weakness",
+      title: "Missing Content-Security-Policy on example.com",
+      description: "CSP missing.",
+      affectedAssets: ["example.com"],
+      severity: "Medium",
+      confidence: 85,
+      sourceModules: ["Security Header Analysis"],
+      evidenceReferences: ["Missing CSP"],
+      linkedEvidence: [{ evidenceId: "ev_con1", sourceModule: "Security Header Analysis", description: "Missing CSP", verificationStatus: "Verified" }],
+    },
+    {
+      findingId: "f-con-2",
+      investigationId: "inv-A",
+      category: "Web Security Configuration Weakness",
+      title: "Content-Security-Policy present on example.com (absent on fallback)",
+      description: "CSP present on edge.",
+      affectedAssets: ["example.com"],
+      severity: "Low",
+      confidence: 80,
+      sourceModules: ["Website Inspector"],
+      evidenceReferences: ["CSP present on edge"],
+      linkedEvidence: [{ evidenceId: "ev_con2", sourceModule: "Website Inspector", description: "CSP present on edge", verificationStatus: "Verified" }],
+    },
+  ]);
+  assert.strictEqual(conflictMerge.findings[0].deduplication.status, "Merged with Conflict");
+  assert.ok(conflictMerge.findings[0].confidenceBreakdown.conflictPenalty < 0);
+
+  // Recalculate helper preserves structure
+  const recalc = recalculateFindingConfidence(mergedInvA);
+  assert.ok(recalc.confidence >= 40 && recalc.confidence <= 100);
 
   console.log("All Phase 3 tests PASSED!");
 }

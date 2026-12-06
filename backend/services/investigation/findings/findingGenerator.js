@@ -1,7 +1,8 @@
 const { runInvestigationCorrelation } = require("../correlation/correlationEngine");
 const { FINDING_RULES } = require("./findingRules");
-const { deduplicateGeneratedFindings } = require("./findingDeduplicator");
-const { validateGeneratedFindings } = require("./findingValidator");
+const { deduplicateFindingsWithAudit } = require("./findingDeduplicator");
+const { validateFindingsBatch } = require("./findingValidator");
+const { recalculateFindingConfidence } = require("./findingConfidenceEngine");
 const { validateAndCatalogEvidence } = require("./findingEvidenceMapper");
 const { buildFindingExplanation } = require("./findingExplanationEngine");
 
@@ -43,7 +44,9 @@ function generateCorrelatedFindingsReport(investigation = {}, options = {}) {
     const target = investigation.target || investigation.domain || recon.scanMeta?.target || "";
     const entities = Array.isArray(osintCorrelation.entities) ? osintCorrelation.entities : [];
     const relationships = Array.isArray(osintCorrelation.relationships) ? osintCorrelation.relationships : [];
+    const invIdStr = investigation._id ? String(investigation._id) : null;
 
+    // 1. Generate candidate findings
     const rawFindings = [];
     for (const rule of FINDING_RULES) {
         try {
@@ -55,29 +58,44 @@ function generateCorrelatedFindingsReport(investigation = {}, options = {}) {
                 relationships,
             });
             if (Array.isArray(generated)) {
-                rawFindings.push(...generated);
+                for (const cand of generated) {
+                    rawFindings.push({
+                        ...cand,
+                        investigationId: cand.investigationId || invIdStr,
+                        linkedEvidence: (cand.linkedEvidence || []).map((ev) => ({
+                            ...ev,
+                            investigationId: ev.investigationId || invIdStr,
+                        })),
+                    });
+                }
             }
         } catch (err) {
             console.error(`[FindingGenerator] Rule ${rule.id} failed:`, err.message);
         }
     }
 
-    const deduped = deduplicateGeneratedFindings(rawFindings);
-    const validated = validateGeneratedFindings(deduped, osintCorrelation);
-    const invIdStr = investigation._id ? String(investigation._id) : null;
-    const withExplanations = validated.map((f) => {
-        const linkedEv = (f.linkedEvidence || []).map((ev) => ({
-            ...ev,
-            investigationId: ev.investigationId || invIdStr,
-        }));
-        const enriched = { ...f, linkedEvidence: linkedEv };
+    // 2. Validate candidate structure & references (invalid findings never enter final collection)
+    const validationBatch = validateFindingsBatch(rawFindings, osintCorrelation, {
+        investigationId: invIdStr,
+        reconFindings: Array.isArray(recon.findings) ? recon.findings : [],
+    });
+
+    // 3. Deduplicate equivalent findings while preserving & merging linked evidence
+    const dedupBatch = deduplicateFindingsWithAudit(validationBatch.validFindings);
+
+    // 4. Recalculate final confidence scores & 5. Generate explanations
+    const withExplanations = dedupBatch.findings.map((f) => {
+        const recalculated = recalculateFindingConfidence(f);
         return {
-            ...enriched,
-            explanation: buildFindingExplanation(enriched),
+            ...recalculated,
+            explanation: buildFindingExplanation(recalculated),
         };
     });
 
+    // 6. Link findings to existing risk assessments without double-counting
     const linked = linkRiskAssessments(withExplanations, options.customRiskAssessment || investigation.customRiskAssessment);
+
+    // 7. Validate & catalog many-to-many evidence links
     const { evidenceCatalog, evidenceValidation } = validateAndCatalogEvidence({
         investigation,
         findings: linked,
@@ -96,6 +114,10 @@ function generateCorrelatedFindingsReport(investigation = {}, options = {}) {
         findings: linked.sort((a, b) => b.confidence - a.confidence),
         evidenceCatalog,
         evidenceValidation,
+        validationSummary: validationBatch.summary,
+        rejectedFindingsCount: validationBatch.rejectedFindings.length,
+        deduplicationHistory: dedupBatch.deduplicationHistory,
+        deduplicationSummary: dedupBatch.summary,
         summary: {
             totalFindings: linked.length,
             totalEvidenceRecords: evidenceCatalog.length,

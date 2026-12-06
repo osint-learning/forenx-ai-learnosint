@@ -1986,6 +1986,8 @@ export const InvestigationWorkspace: React.FC = () => {
                           <option value="Very High">Very High (90-100)</option>
                           <option value="High">High (70-89)</option>
                           <option value="Moderate">Moderate (40-69)</option>
+                          <option value="Low">Low (1-39)</option>
+                          <option value="Insufficient Evidence">Insufficient Evidence (0)</option>
                         </select>
                         <select value={cfStatusFilter} onChange={(e) => setCfStatusFilter(e.target.value)} className="rounded bg-black/50 border border-white/15 px-2 py-1 text-white">
                           <option value="All">All Statuses</option>
@@ -2006,11 +2008,24 @@ export const InvestigationWorkspace: React.FC = () => {
                                 <div className="flex items-start justify-between gap-2">
                                   <span className="font-bold text-white text-[11px]">{f.title}</span>
                                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/60 border border-white/15 text-[#00ff99] shrink-0">
-                                    {f.severity} • {f.confidence}%
+                                    {f.severity} • {f.confidence}% ({f.confidenceLabel || 'Confidence'})
                                   </span>
                                 </div>
-                                <div className="text-[10px] text-slate-400 font-mono">
-                                  {f.category} • {f.status} • Evidence: {f.evidenceReferences?.length || 0}
+                                <div className="text-[10px] text-slate-400 font-mono flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                  <span>{f.category}</span>
+                                  <span>• {f.confidenceBreakdown?.directObservation === false ? 'Inferred' : 'Direct'}</span>
+                                  <span>• Support: {f.confidenceBreakdown?.supportingEvidenceCount ?? f.linkedEvidence?.length ?? f.evidenceReferences?.length ?? 0}</span>
+                                  <span>• Conflict: {f.confidenceBreakdown?.conflictingEvidenceCount ?? 0}</span>
+                                  {f.validation?.validationStatus && (
+                                    <span className={f.validation.validationStatus === 'Valid' ? 'text-[#00ff99]' : 'text-amber-300'}>
+                                      • {f.validation.validationStatus}
+                                    </span>
+                                  )}
+                                  {f.deduplication?.status && f.deduplication.status !== 'Unique' && (
+                                    <span className="text-cyan-300">
+                                      • {f.deduplication.status} ({f.deduplication.mergedCount || 0})
+                                    </span>
+                                  )}
                                 </div>
                                 <p className="text-[11px] text-slate-300">{f.description}</p>
                                 <div className="flex flex-wrap items-center gap-2 text-[10px]">
@@ -2094,6 +2109,71 @@ export const InvestigationWorkspace: React.FC = () => {
                                         </ul>
                                       </div>
                                     )}
+
+                                    <div className="space-y-1.5 pt-1 border-t border-white/10">
+                                      <details className="p-1.5 rounded bg-black/40 border border-white/10">
+                                        <summary className="cursor-pointer font-semibold text-[#7efeff]">
+                                          Why this confidence score? ({f.confidence}% • {f.confidenceLabel || 'Moderate'})
+                                        </summary>
+                                        <div className="mt-1.5 space-y-1 text-[9px] font-mono text-slate-300">
+                                          <div>
+                                            Method: {f.confidenceBreakdown?.detectionMethod || 'Direct Observation'} • Freshness: {f.confidenceBreakdown?.freshnessLabel || 'Current'}
+                                          </div>
+                                          {Array.isArray(f.confidenceBreakdown?.contributions) && f.confidenceBreakdown.contributions.map((c: any, idx: number) => (
+                                            <div key={idx} className="flex items-center justify-between gap-2">
+                                              <span>{c.factor}: <span className="text-slate-400">{c.detail}</span></span>
+                                              <span className={c.delta >= 0 ? 'text-[#00ff99]' : 'text-amber-300'}>
+                                                {c.delta >= 0 ? `+${c.delta}` : c.delta}
+                                              </span>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      </details>
+
+                                      <details className="p-1.5 rounded bg-black/40 border border-white/10">
+                                        <summary className="cursor-pointer font-semibold text-amber-300">
+                                          Conflicting Evidence ({(f.linkedEvidence || []).filter((e: any) => e.verificationStatus === 'Conflicting').length})
+                                        </summary>
+                                        <div className="mt-1 text-[9px] text-slate-300">
+                                          {(f.linkedEvidence || []).filter((e: any) => e.verificationStatus === 'Conflicting').length === 0 ? (
+                                            <span className="text-slate-400">No conflicting evidence recorded across supporting modules.</span>
+                                          ) : (
+                                            (f.linkedEvidence || [])
+                                              .filter((e: any) => e.verificationStatus === 'Conflicting')
+                                              .map((e: any) => (
+                                                <div key={e.evidenceId} className="font-mono text-amber-200">
+                                                  [{e.sourceModule}] {e.description}
+                                                </div>
+                                              ))
+                                          )}
+                                        </div>
+                                      </details>
+
+                                      <details className="p-1.5 rounded bg-black/40 border border-white/10">
+                                        <summary className="cursor-pointer font-semibold text-slate-200">
+                                          Validation Details ({f.validation?.validationStatus || 'Valid'})
+                                        </summary>
+                                        <div className="mt-1 text-[9px] font-mono text-slate-300 space-y-0.5">
+                                          <div>Status: {f.validation?.validationStatus || 'Valid'} • Validated: {f.validation?.validatedAt ? new Date(f.validation.validatedAt).toLocaleString() : 'Current'}</div>
+                                          {Array.isArray(f.validation?.validationWarnings) && f.validation.validationWarnings.length > 0 && (
+                                            <div className="text-amber-300">Warnings: {f.validation.validationWarnings.join(' ; ')}</div>
+                                          )}
+                                        </div>
+                                      </details>
+
+                                      <details className="p-1.5 rounded bg-black/40 border border-white/10">
+                                        <summary className="cursor-pointer font-semibold text-cyan-300">
+                                          Deduplication History ({f.deduplication?.status || 'Unique'})
+                                        </summary>
+                                        <div className="mt-1 text-[9px] font-mono text-slate-300 space-y-0.5">
+                                          <div>Canonical ID: {f.deduplication?.canonicalFindingId || f.findingId}</div>
+                                          <div>Sources: {(f.deduplication?.originalSourceModules || f.sourceModules || []).join(', ')}</div>
+                                          {f.deduplication?.mergedCount > 0 && (
+                                            <div>Merged IDs ({f.deduplication.mergedCount}): {(f.deduplication.mergedFindingIds || []).join(', ')} • Reason: {f.deduplication.deduplicationReason}</div>
+                                          )}
+                                        </div>
+                                      </details>
+                                    </div>
                                   </div>
                                 )}
                               </div>
