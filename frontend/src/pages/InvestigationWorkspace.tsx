@@ -6,6 +6,7 @@ import { Badge } from '../components/ui/Badge';
 import { InvestigationReportModal } from '../components/investigations/InvestigationReportModal';
 import { ReconnaissanceResultsViewer } from '../components/investigations/ReconnaissanceResultsViewer';
 import { AttackSurfaceGraph } from '../components/investigation/AttackSurfaceGraph';
+import { InvestigationGraph } from '../components/investigation/InvestigationGraph';
 import { OsintService } from '../services/api';
 import type { InvestigationRecord } from '../types';
 import { cleanTerminalOutput } from '../utils/terminalOutputFormatter';
@@ -40,7 +41,10 @@ export const InvestigationWorkspace: React.FC = () => {
   const [error, setError] = useState<string>('');
 
   // Active side-panel tab
-  const [activeTab, setActiveTab] = useState<'mentor' | 'findings' | 'evidence' | 'tools' | 'timeline' | 'correlation' | 'risk' | 'correlated-findings' | 'attack-surface'>('mentor');
+  const [activeTab, setActiveTab] = useState<'mentor' | 'findings' | 'evidence' | 'tools' | 'timeline' | 'correlation' | 'risk' | 'correlated-findings' | 'attack-surface' | 'investigation-graph'>('mentor');
+  const [investigationGraphData, setInvestigationGraphData] = useState<any>(null);
+  const [isLoadingInvestigationGraph, setIsLoadingInvestigationGraph] = useState<boolean>(false);
+  const [investigationGraphError, setInvestigationGraphError] = useState<string | null>(null);
   const [osintCorrelation, setOsintCorrelation] = useState<any>(null);
   const [isLoadingCorrelation, setIsLoadingCorrelation] = useState<boolean>(false);
   const [correlationError, setCorrelationError] = useState<string | null>(null);
@@ -305,6 +309,20 @@ export const InvestigationWorkspace: React.FC = () => {
       setAttackSurfaceError(err?.message || 'Failed to load attack surface map.');
     } finally {
       setIsLoadingAttackSurface(false);
+    }
+  };
+
+  const loadInvestigationGraph = async () => {
+    if (!investigation?._id) return;
+    try {
+      setIsLoadingInvestigationGraph(true);
+      setInvestigationGraphError(null);
+      const data = await OsintService.getInvestigationGraph(investigation._id);
+      setInvestigationGraphData(data);
+    } catch (err: any) {
+      setInvestigationGraphError(err?.message || 'Failed to load investigation graph.');
+    } finally {
+      setIsLoadingInvestigationGraph(false);
     }
   };
 
@@ -1645,6 +1663,22 @@ export const InvestigationWorkspace: React.FC = () => {
               >
                 ATTACK SURFACE
               </button>
+
+              <button
+                onClick={() => {
+                  setActiveTab('investigation-graph');
+                  if (!investigationGraphData && !isLoadingInvestigationGraph) {
+                    loadInvestigationGraph();
+                  }
+                }}
+                className={`py-1.5 px-2 rounded text-center transition-all cursor-pointer font-bold ${
+                  activeTab === 'investigation-graph'
+                    ? 'bg-emerald-500/20 text-[#00ff99] border border-[#00ff99]/40'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                INVESTIGATION GRAPH
+              </button>
             </div>
 
             {/* TAB CONTENT: FINDINGS */}
@@ -2199,6 +2233,23 @@ export const InvestigationWorkspace: React.FC = () => {
                   data={attackSurfaceData}
                   isLoading={isLoadingAttackSurface}
                   onRefresh={loadAttackSurface}
+                />
+              </div>
+            )}
+
+            {/* TAB CONTENT: INVESTIGATION GRAPH */}
+            {activeTab === 'investigation-graph' && (
+              <div className="space-y-3 max-h-[560px] overflow-y-auto pr-1 text-xs">
+                {investigationGraphError && (
+                  <div className="p-2.5 rounded bg-red-950/50 border border-red-500/40 text-red-200 text-[11px] font-mono">
+                    {investigationGraphError}
+                  </div>
+                )}
+                <InvestigationGraph
+                  data={investigationGraphData}
+                  isLoading={isLoadingInvestigationGraph}
+                  onRefresh={loadInvestigationGraph}
+                  onNavigateSource={navigateToEvidenceOrigin}
                 />
               </div>
             )}

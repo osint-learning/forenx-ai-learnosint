@@ -1,5 +1,26 @@
 const { runInvestigationCorrelation } = require("./correlation/correlationEngine");
 
+const RISK_RANK = {
+    Critical: 6,
+    High: 5,
+    Medium: 4,
+    Low: 3,
+    Informational: 2,
+    "Insufficient Evidence": 1,
+};
+
+function extractTechnicalDetails(ent = {}) {
+    const attrs = ent.attributes && typeof ent.attributes === "object" ? ent.attributes : {};
+    const details = {};
+    for (const [k, v] of Object.entries(attrs)) {
+        if (v === null || v === undefined || v === "") continue;
+        if (typeof v === "object" && !Array.isArray(v)) continue;
+        if (Array.isArray(v) && v.length === 0) continue;
+        details[k] = Array.isArray(v) ? v.slice(0, 6).join(", ") : v;
+    }
+    return details;
+}
+
 function buildAttackSurfaceMap(investigation = {}, options = {}) {
     const osintCorrelation =
         investigation.osintCorrelation && Array.isArray(investigation.osintCorrelation.entities)
@@ -18,17 +39,48 @@ function buildAttackSurfaceMap(investigation = {}, options = {}) {
     const riskAssessments = Array.isArray(investigation.customRiskAssessment?.assessments)
         ? investigation.customRiskAssessment.assessments
         : [];
+    const generatedFindings = Array.isArray(investigation.generatedFindings?.findings)
+        ? investigation.generatedFindings.findings
+        : [];
 
-    // Deduplicate nodes by ID and attach linked risk counts without inventing ownership
+    // Deduplicate asset nodes by ID and attach existing risk assessments & findings without inventing data
     const nodeMap = new Map();
     for (const ent of rawEntities) {
         if (!ent?.id || nodeMap.has(ent.id)) continue;
         if (entityTypeFilter && !entityTypeFilter.has(String(ent.type).toLowerCase())) continue;
 
-        const linkedRisks = riskAssessments.filter(
-            (a) => Array.isArray(a.relatedEntities) && a.relatedEntities.includes(ent.id)
+        const linkedRisks = riskAssessments
+            .filter((a) => Array.isArray(a.relatedEntities) && a.relatedEntities.includes(ent.id))
+            .sort((a, b) => {
+                const sDiff = Number(b.riskScore ?? -1) - Number(a.riskScore ?? -1);
+                if (sDiff !== 0) return sDiff;
+                return (RISK_RANK[b.riskCategory] || 0) - (RISK_RANK[a.riskCategory] || 0);
+            });
+
+        const topRisk = linkedRisks[0] || null;
+        const maxRisk = topRisk && topRisk.riskScore !== null && topRisk.riskScore !== undefined
+            ? Number(topRisk.riskScore)
+            : null;
+
+        const entValLower = String(ent.value || "").trim().toLowerCase();
+        const matchedFindings = generatedFindings.filter(
+            (f) =>
+                (Array.isArray(f.supportingEntities) && f.supportingEntities.includes(ent.id)) ||
+                (entValLower && Array.isArray(f.affectedAssets) && f.affectedAssets.some((a) => String(a || "").trim().toLowerCase() === entValLower))
         );
-        const maxRisk = linkedRisks.reduce((m, r) => Math.max(m, Number(r.riskScore || 0)), 0);
+
+        const maxFindingConfidence = matchedFindings.length > 0
+            ? Math.max(...matchedFindings.map((f) => Number(f.confidence || 0)))
+            : null;
+        const bestConfidenceLabel = matchedFindings.length > 0
+            ? ([...matchedFindings].sort((a, b) => Number(b.confidence || 0) - Number(a.confidence || 0))[0]?.confidenceLabel || null)
+            : null;
+
+        const exposureStatus = topRisk?.exposureLabel
+            ? topRisk.exposureLabel
+            : linkedRisks.length > 0
+                ? "Assessed"
+                : "Observed";
 
         nodeMap.set(ent.id, {
             id: ent.id,
@@ -41,7 +93,29 @@ function buildAttackSurfaceMap(investigation = {}, options = {}) {
             isPrimaryTarget: Boolean(ent.attributes?.isPrimaryTarget),
             isSharedInfrastructure: ent.type === "Infrastructure" || ent.type === "NameServer" || ent.type === "MailServer",
             linkedRiskCount: linkedRisks.length,
-            maxRiskScore: linkedRisks.length > 0 ? maxRisk : null,
+            maxRiskScore: maxRisk,
+            riskCategory: topRisk?.riskCategory || null,
+            severity: topRisk?.severity || (matchedFindings[0]?.severity || null),
+            exposureStatus,
+            riskAssessments: linkedRisks.slice(0, 6).map((r) => ({
+                assessmentId: r.assessmentId,
+                title: r.title,
+                riskScore: r.riskScore,
+                riskCategory: r.riskCategory,
+                severity: r.severity,
+                exposureLabel: r.exposureLabel,
+            })),
+            linkedFindings: matchedFindings.slice(0, 8).map((f) => ({
+                findingId: f.findingId,
+                title: f.title,
+                category: f.category,
+                severity: f.severity,
+                confidence: f.confidence,
+                confidenceLabel: f.confidenceLabel,
+            })),
+            confidence: maxFindingConfidence,
+            confidenceLabel: bestConfidenceLabel,
+            technicalDetails: extractTechnicalDetails(ent),
             attributes: ent.attributes || {},
         });
     }
@@ -82,7 +156,23 @@ function buildAttackSurfaceMap(investigation = {}, options = {}) {
     const edges = Array.from(edgeMap.values());
 
     const entityTypes = {};
-    for (const n of nodes) entityTypes[n.type] = (entityTypes[n.type] || 0) + 1;
+    const riskDistribution = {};
+    const severityDistribution = {};
+    const exposureDistribution = {};
+    const sourceSet = new Set();
+
+    for (const n of nodes) {
+        entityTypes[n.type] = (entityTypes[n.type] || 0) + 1;
+        const rCat = n.riskCategory || "Unassessed";
+        riskDistribution[rCat] = (riskDistribution[rCat] || 0) + 1;
+        const sev = n.severity || "Unassessed";
+        severityDistribution[sev] = (severityDistribution[sev] || 0) + 1;
+        const exp = n.exposureStatus || "Observed";
+        exposureDistribution[exp] = (exposureDistribution[exp] || 0) + 1;
+        for (const s of n.sources || []) {
+            if (s) sourceSet.add(s);
+        }
+    }
 
     const relationshipTypes = {};
     for (const e of edges) relationshipTypes[e.type] = (relationshipTypes[e.type] || 0) + 1;
@@ -96,6 +186,10 @@ function buildAttackSurfaceMap(investigation = {}, options = {}) {
             edgeCount: edges.length,
             entityTypes,
             relationshipTypes,
+            riskDistribution,
+            severityDistribution,
+            exposureDistribution,
+            sourceModules: Array.from(sourceSet).sort(),
             directEdges: edges.filter((e) => e.directObservation).length,
             inferredEdges: edges.filter((e) => !e.directObservation).length,
         },

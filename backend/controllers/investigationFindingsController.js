@@ -5,6 +5,7 @@ const { runInvestigationCorrelation } = require("../services/investigation/corre
 const { generateCorrelatedFindingsReport } = require("../services/investigation/findings/findingGenerator");
 const { buildFindingExplanation, enrichExplanationWithAi } = require("../services/investigation/findings/findingExplanationEngine");
 const { buildAttackSurfaceMap } = require("../services/investigation/attackSurfaceService");
+const { buildInvestigationGraph } = require("../services/investigation/investigationGraphService");
 
 async function loadOwnedInvestigation(id, userId) {
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -228,6 +229,38 @@ const getEvidenceLinksEndpoint = asyncHandler(async (req, res) => {
     }
 });
 
+// @desc    Get Phase 4 Investigation Graph (entities, findings, evidence & paths)
+// @route   GET /api/investigations/:id/investigation-graph
+// @access  Private
+const getInvestigationGraphEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const nodeTypes = req.query.nodeTypes
+            ? String(req.query.nodeTypes).split(",").map((s) => s.trim()).filter(Boolean)
+            : [];
+        const relationshipTypes = req.query.relationshipTypes
+            ? String(req.query.relationshipTypes).split(",").map((s) => s.trim()).filter(Boolean)
+            : [];
+        const confidenceCategory = req.query.confidenceCategory ? String(req.query.confidenceCategory).trim() : "All";
+
+        const data = buildInvestigationGraph(investigation.toObject(), {
+            nodeTypes,
+            relationshipTypes,
+            confidenceCategory,
+        });
+
+        res.json({
+            success: true,
+            data,
+        });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to retrieve investigation graph",
+        });
+    }
+});
+
 module.exports = {
     generateFindingsEndpoint,
     getAdvancedCorrelatedFindings,
@@ -235,4 +268,5 @@ module.exports = {
     explainCorrelatedFindingEndpoint,
     getEvidenceLinksEndpoint,
     getAttackSurfaceEndpoint,
+    getInvestigationGraphEndpoint,
 };

@@ -38,6 +38,52 @@ function runTests() {
   assert.ok(filteredIp.edges.every((e) => e.type === "resolves_to"));
   assert.ok(filteredIp.nodes.every((n) => ["Domain", "Subdomain", "IPv4"].includes(n.type)));
 
+  // Stage 2: Risk & Finding enrichment on existing assets without adding Finding/Evidence nodes
+  const primaryNode = fullMap.nodes.find((n) => n.isPrimaryTarget);
+  assert.ok(primaryNode, "Primary target asset must exist");
+  const enrichedInv = {
+    ...inv,
+    customRiskAssessment: {
+      assessments: [
+        {
+          assessmentId: "risk-1",
+          title: "Missing Content-Security-Policy",
+          riskScore: 87,
+          riskCategory: "High",
+          severity: "High",
+          exposureLabel: "Publicly Exposed",
+          relatedEntities: [primaryNode.id],
+        },
+      ],
+    },
+    generatedFindings: {
+      findings: [
+        {
+          findingId: "cf_test_1",
+          title: "Missing HTTP Defensive Controls",
+          category: "Web Security Configuration Weakness",
+          severity: "Medium",
+          confidence: 90,
+          confidenceLabel: "Very High",
+          affectedAssets: ["app.example.com"],
+          supportingEntities: [primaryNode.id],
+        },
+      ],
+    },
+  };
+
+  const enrichedMap = buildAttackSurfaceMap(enrichedInv);
+  const enrichedPrimary = enrichedMap.nodes.find((n) => n.id === primaryNode.id);
+  assert.strictEqual(enrichedPrimary.maxRiskScore, 87);
+  assert.strictEqual(enrichedPrimary.riskCategory, "High");
+  assert.strictEqual(enrichedPrimary.severity, "High");
+  assert.strictEqual(enrichedPrimary.exposureStatus, "Publicly Exposed");
+  assert.strictEqual(enrichedPrimary.linkedFindings.length, 1);
+  assert.strictEqual(enrichedPrimary.confidence, 90);
+  assert.ok(enrichedMap.summary.riskDistribution.High >= 1, "riskDistribution should track High");
+  assert.ok(Array.isArray(enrichedMap.summary.sourceModules) && enrichedMap.summary.sourceModules.length > 0);
+  assert.ok(!enrichedMap.nodes.some((n) => n.type === "Finding" || n.type === "Evidence"), "Attack Surface Map must remain asset-centric");
+
   // Empty investigation
   const emptyMap = buildAttackSurfaceMap({});
   assert.deepStrictEqual(emptyMap.nodes, []);

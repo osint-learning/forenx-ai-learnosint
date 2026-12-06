@@ -625,6 +625,12 @@ async resetLabProgress(
     return response.data?.data;
   },
 
+  async getInvestigationGraph(id: string): Promise<any> {
+    requireToken("Please login to fetch investigation graph.");
+    const response = await apiClient.get(`/investigations/${id}/investigation-graph`);
+    return response.data?.data;
+  },
+
   async explainCorrelatedFinding(id: string, findingId: string, useAi = false): Promise<any> {
     requireToken("Please login to explain finding.");
     const response = await apiClient.post(

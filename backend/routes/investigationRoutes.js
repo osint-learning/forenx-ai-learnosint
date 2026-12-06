@@ -51,6 +51,7 @@ const {
     explainCorrelatedFindingEndpoint,
     getEvidenceLinksEndpoint,
     getAttackSurfaceEndpoint,
+    getInvestigationGraphEndpoint,
 } = require("../controllers/investigationFindingsController");
 const {
     assessInvestigationRiskEndpoint,
@@ -128,6 +129,7 @@ router.get("/:id/correlated-findings/:findingId", protect, getCorrelatedFindingB
 router.post("/:id/correlated-findings/:findingId/explain", protect, explainCorrelatedFindingEndpoint);
 router.get("/:id/evidence-links", protect, getEvidenceLinksEndpoint);
 router.get("/:id/attack-surface", protect, getAttackSurfaceEndpoint);
+router.get("/:id/investigation-graph", protect, getInvestigationGraphEndpoint);
 
 // Phase 2 - Task 2: Custom Risk Scoring Engine endpoints
 router.post("/:id/assess-risk", protect, assessInvestigationRiskEndpoint);
