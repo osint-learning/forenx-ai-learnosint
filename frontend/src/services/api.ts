@@ -625,6 +625,22 @@ async resetLabProgress(
     return response.data?.data;
   },
 
+  async explainCorrelatedFinding(id: string, findingId: string, useAi = false): Promise<any> {
+    requireToken("Please login to explain finding.");
+    const response = await apiClient.post(
+      `/investigations/${id}/correlated-findings/${findingId}/explain`,
+      { useAi },
+      { timeout: useAi ? 60000 : 15000 }
+    );
+    return response.data;
+  },
+
+  async getEvidenceLinks(id: string): Promise<any> {
+    requireToken("Please login to fetch evidence links.");
+    const response = await apiClient.get(`/investigations/${id}/evidence-links`);
+    return response.data;
+  },
+
   // ============================================================
   // AI-GUIDED VULNERABILITY INVESTIGATION WORKFLOW METHODS
   // ============================================================

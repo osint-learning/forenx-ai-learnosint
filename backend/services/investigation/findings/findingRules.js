@@ -25,8 +25,14 @@ function createFindingRecord({
         evidenceCount: mappedEvidence.evidenceReferences.length,
     });
 
+    const findingId = stableId("cf_adv", `${ruleId}:${category}:${title}:${affectedAssets.join(",")}`);
+    const linkedEvidence = (mappedEvidence.linkedEvidence || []).map((ev) => ({
+        ...ev,
+        findingId,
+    }));
+
     return {
-        findingId: stableId("cf_adv", `${ruleId}:${category}:${title}:${affectedAssets.join(",")}`),
+        findingId,
         ruleId,
         title,
         category,
@@ -37,6 +43,7 @@ function createFindingRecord({
         confidenceLabel: conf.label,
         confidenceBreakdown: conf.breakdown,
         evidenceReferences: mappedEvidence.evidenceReferences,
+        linkedEvidence,
         reconFindingIds: mappedEvidence.reconFindingIds,
         supportingEntities: mappedEvidence.supportingEntities,
         supportingRelationships: mappedEvidence.supportingRelationships,
@@ -294,6 +301,7 @@ const FINDING_RULES = [
                     ...(hostnameMismatch ? [`SSL hostname mismatch on ${target} (SANs: ${(recon.ssl.subjectAltNames || []).slice(0, 4).join(", ")})`] : []),
                 ],
                 fallbackTarget: target,
+                hasConflict: conflicts.length > 0,
             });
             if (mapped.evidenceReferences.length === 0) return [];
 

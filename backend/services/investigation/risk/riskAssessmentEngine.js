@@ -172,6 +172,14 @@ function assessInvestigationRisk(investigation = {}, options = {}) {
         });
 
         const recommendations = generateRiskRecommendations(finding, riskCategory);
+        const generatedList = Array.isArray(investigation.generatedFindings?.findings)
+            ? investigation.generatedFindings.findings
+            : [];
+        const linkedGenerated = generatedList.filter(
+            (gf) =>
+                (Array.isArray(gf.reconFindingIds) && gf.reconFindingIds.includes(finding.originalFindingId)) ||
+                gf.title?.toLowerCase() === finding.title.toLowerCase()
+        );
 
         return {
             assessmentId: stableId("risk", `${finding.originalFindingId}:${finding.title.toLowerCase()}`),
@@ -195,6 +203,11 @@ function assessInvestigationRisk(investigation = {}, options = {}) {
             sourceModules: evidenceQualityEval.uniqueSources,
             relatedEntities: correlationEval.relatedEntities.map((e) => e.id),
             relatedRelationships: correlationEval.relatedRelationships.map((r) => r.id),
+            linkedCorrelatedFindings: linkedGenerated.map((gf) => ({
+                findingId: gf.findingId,
+                title: gf.title,
+                category: gf.category,
+            })),
             explanation,
             recommendations,
             assessedAt,

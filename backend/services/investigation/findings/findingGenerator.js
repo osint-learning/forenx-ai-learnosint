@@ -2,6 +2,8 @@ const { runInvestigationCorrelation } = require("../correlation/correlationEngin
 const { FINDING_RULES } = require("./findingRules");
 const { deduplicateGeneratedFindings } = require("./findingDeduplicator");
 const { validateGeneratedFindings } = require("./findingValidator");
+const { validateAndCatalogEvidence } = require("./findingEvidenceMapper");
+const { buildFindingExplanation } = require("./findingExplanationEngine");
 
 function linkRiskAssessments(findings = [], customRiskAssessment = null) {
     const assessments = Array.isArray(customRiskAssessment?.assessments) ? customRiskAssessment.assessments : [];
@@ -62,7 +64,25 @@ function generateCorrelatedFindingsReport(investigation = {}, options = {}) {
 
     const deduped = deduplicateGeneratedFindings(rawFindings);
     const validated = validateGeneratedFindings(deduped, osintCorrelation);
-    const linked = linkRiskAssessments(validated, options.customRiskAssessment || investigation.customRiskAssessment);
+    const invIdStr = investigation._id ? String(investigation._id) : null;
+    const withExplanations = validated.map((f) => {
+        const linkedEv = (f.linkedEvidence || []).map((ev) => ({
+            ...ev,
+            investigationId: ev.investigationId || invIdStr,
+        }));
+        const enriched = { ...f, linkedEvidence: linkedEv };
+        return {
+            ...enriched,
+            explanation: buildFindingExplanation(enriched),
+        };
+    });
+
+    const linked = linkRiskAssessments(withExplanations, options.customRiskAssessment || investigation.customRiskAssessment);
+    const { evidenceCatalog, evidenceValidation } = validateAndCatalogEvidence({
+        investigation,
+        findings: linked,
+        osintCorrelation,
+    });
 
     const byCategory = {};
     const bySeverity = {};
@@ -74,8 +94,11 @@ function generateCorrelatedFindingsReport(investigation = {}, options = {}) {
     return {
         target,
         findings: linked.sort((a, b) => b.confidence - a.confidence),
+        evidenceCatalog,
+        evidenceValidation,
         summary: {
             totalFindings: linked.length,
+            totalEvidenceRecords: evidenceCatalog.length,
             byCategory,
             bySeverity,
         },

@@ -11,6 +11,11 @@ function deduplicateGeneratedFindings(findings = []) {
         const existing = map.get(key);
         existing.affectedAssets = Array.from(new Set([...(existing.affectedAssets || []), ...(f.affectedAssets || [])]));
         existing.evidenceReferences = Array.from(new Set([...(existing.evidenceReferences || []), ...(f.evidenceReferences || [])]));
+        const evMap = new Map();
+        for (const ev of [...(existing.linkedEvidence || []), ...(f.linkedEvidence || [])]) {
+            if (ev?.evidenceId && !evMap.has(ev.evidenceId)) evMap.set(ev.evidenceId, ev);
+        }
+        existing.linkedEvidence = Array.from(evMap.values());
         existing.reconFindingIds = Array.from(new Set([...(existing.reconFindingIds || []), ...(f.reconFindingIds || [])]));
         existing.supportingEntities = Array.from(new Set([...(existing.supportingEntities || []), ...(f.supportingEntities || [])]));
         existing.supportingRelationships = Array.from(new Set([...(existing.supportingRelationships || []), ...(f.supportingRelationships || [])]));

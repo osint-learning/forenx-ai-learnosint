@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const Investigation = require("../models/Investigation");
 const { runInvestigationCorrelation } = require("../services/investigation/correlation/correlationEngine");
 const { generateCorrelatedFindingsReport } = require("../services/investigation/findings/findingGenerator");
+const { buildFindingExplanation, enrichExplanationWithAi } = require("../services/investigation/findings/findingExplanationEngine");
 const { buildAttackSurfaceMap } = require("../services/investigation/attackSurfaceService");
 
 async function loadOwnedInvestigation(id, userId) {
@@ -159,9 +160,79 @@ const getAttackSurfaceEndpoint = asyncHandler(async (req, res) => {
     }
 });
 
+// @desc    Generate or enrich 8-part explanation for a correlated finding
+// @route   POST /api/investigations/:id/correlated-findings/:findingId/explain
+// @access  Private
+const explainCorrelatedFindingEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        let report = investigation.generatedFindings;
+        if (!report || !Array.isArray(report.findings)) {
+            report = generateCorrelatedFindingsReport(investigation.toObject());
+            investigation.generatedFindings = report;
+        }
+
+        const idx = report.findings.findIndex((f) => f.findingId === req.params.findingId);
+        if (idx === -1) {
+            return res.status(404).json({ success: false, message: "Correlated finding not found" });
+        }
+
+        const finding = report.findings[idx];
+        const baseExp = finding.explanation || buildFindingExplanation(finding);
+        const useAi = Boolean(req.body?.useAi);
+        const finalExp = useAi ? await enrichExplanationWithAi(finding, baseExp) : baseExp;
+
+        report.findings[idx] = { ...finding, explanation: finalExp };
+        investigation.generatedFindings = report;
+        investigation.markModified("generatedFindings");
+        await investigation.save();
+
+        res.json({
+            success: true,
+            data: finalExp,
+            finding: report.findings[idx],
+        });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to explain correlated finding",
+        });
+    }
+});
+
+// @desc    Get many-to-many evidence catalog & link integrity report
+// @route   GET /api/investigations/:id/evidence-links
+// @access  Private
+const getEvidenceLinksEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        let report = investigation.generatedFindings;
+        if (!report || !Array.isArray(report.evidenceCatalog)) {
+            report = generateCorrelatedFindingsReport(investigation.toObject());
+            investigation.generatedFindings = report;
+            investigation.markModified("generatedFindings");
+            await investigation.save();
+        }
+
+        res.json({
+            success: true,
+            count: report.evidenceCatalog.length,
+            validation: report.evidenceValidation,
+            data: report.evidenceCatalog,
+        });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to retrieve evidence links",
+        });
+    }
+});
+
 module.exports = {
     generateFindingsEndpoint,
     getAdvancedCorrelatedFindings,
     getCorrelatedFindingById,
+    explainCorrelatedFindingEndpoint,
+    getEvidenceLinksEndpoint,
     getAttackSurfaceEndpoint,
 };

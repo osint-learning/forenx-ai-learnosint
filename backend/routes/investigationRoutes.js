@@ -48,6 +48,8 @@ const {
     generateFindingsEndpoint,
     getAdvancedCorrelatedFindings,
     getCorrelatedFindingById,
+    explainCorrelatedFindingEndpoint,
+    getEvidenceLinksEndpoint,
     getAttackSurfaceEndpoint,
 } = require("../controllers/investigationFindingsController");
 const {
@@ -119,10 +121,12 @@ router.post("/:id/correlate", protect, runOsintCorrelation);
 router.get("/:id/correlations", protect, getOsintCorrelations);
 router.get("/:id/entities", protect, getOsintEntities);
 
-// Phase 2 - Task 3: Advanced Correlated Findings & Attack Surface Mapping endpoints
+// Phase 2 - Task 3 & Phase 3: Advanced Correlated Findings, Explanations, Evidence Links & Attack Surface Mapping
 router.post("/:id/generate-findings", protect, generateFindingsEndpoint);
 router.get("/:id/correlated-findings", protect, getAdvancedCorrelatedFindings);
 router.get("/:id/correlated-findings/:findingId", protect, getCorrelatedFindingById);
+router.post("/:id/correlated-findings/:findingId/explain", protect, explainCorrelatedFindingEndpoint);
+router.get("/:id/evidence-links", protect, getEvidenceLinksEndpoint);
 router.get("/:id/attack-surface", protect, getAttackSurfaceEndpoint);
 
 // Phase 2 - Task 2: Custom Risk Scoring Engine endpoints

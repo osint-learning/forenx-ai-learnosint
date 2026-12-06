@@ -62,6 +62,9 @@ export const InvestigationWorkspace: React.FC = () => {
   const [attackSurfaceData, setAttackSurfaceData] = useState<any>(null);
   const [isLoadingAttackSurface, setIsLoadingAttackSurface] = useState<boolean>(false);
   const [attackSurfaceError, setAttackSurfaceError] = useState<string | null>(null);
+  const [evidenceCatalog, setEvidenceCatalog] = useState<any[]>([]);
+  const [evidenceValidation, setEvidenceValidation] = useState<any>(null);
+  const [enrichingFindingId, setEnrichingFindingId] = useState<string | null>(null);
 
   // Student answer inputs & status
   const [studentAnswer, setStudentAnswer] = useState<string>('');
@@ -117,6 +120,8 @@ export const InvestigationWorkspace: React.FC = () => {
       if ((data as any).osintCorrelation) setOsintCorrelation((data as any).osintCorrelation);
       if ((data as any).customRiskAssessment) setCustomRisk((data as any).customRiskAssessment);
       if ((data as any).generatedFindings?.findings) setCorrelatedFindingsList((data as any).generatedFindings.findings);
+      if ((data as any).generatedFindings?.evidenceCatalog) setEvidenceCatalog((data as any).generatedFindings.evidenceCatalog);
+      if ((data as any).generatedFindings?.evidenceValidation) setEvidenceValidation((data as any).generatedFindings.evidenceValidation);
       if ((data as any).attackSurfaceMap) setAttackSurfaceData((data as any).attackSurfaceMap);
 
       // Restore hint state if attempts exist
@@ -238,16 +243,55 @@ export const InvestigationWorkspace: React.FC = () => {
       if (forceRegenerate) {
         const res = await OsintService.generateCorrelatedFindings(investigation._id);
         setCorrelatedFindingsList(res?.data?.findings || []);
+        if (res?.data?.evidenceCatalog) setEvidenceCatalog(res.data.evidenceCatalog);
+        if (res?.data?.evidenceValidation) setEvidenceValidation(res.data.evidenceValidation);
         if (res?.attackSurface) setAttackSurfaceData(res.attackSurface);
       } else {
         const list = await OsintService.getAdvancedCorrelatedFindings(investigation._id);
         setCorrelatedFindingsList(list);
+        const evRes = await OsintService.getEvidenceLinks(investigation._id);
+        if (evRes?.data) setEvidenceCatalog(evRes.data);
+        if (evRes?.validation) setEvidenceValidation(evRes.validation);
       }
     } catch (err: any) {
       setGenFindingsError(err?.message || 'Failed to load correlated findings.');
     } finally {
       setIsLoadingGenFindings(false);
     }
+  };
+
+  const handleEnrichFindingAi = async (findingId: string) => {
+    if (!investigation?._id || enrichingFindingId) return;
+    try {
+      setEnrichingFindingId(findingId);
+      const res = await OsintService.explainCorrelatedFinding(investigation._id, findingId, true);
+      if (res?.finding) {
+        setCorrelatedFindingsList((prev) =>
+          prev ? prev.map((f) => (f.findingId === findingId ? res.finding : f)) : prev
+        );
+      }
+    } catch (err: any) {
+      setGenFindingsError(err?.message || 'Failed to enrich finding explanation.');
+    } finally {
+      setEnrichingFindingId(null);
+    }
+  };
+
+  const navigateToEvidenceOrigin = (sourceModule: string) => {
+    const s = String(sourceModule || '').toLowerCase();
+    if (s.includes('correlat')) {
+      setActiveTab('correlation');
+      if (!osintCorrelation && !isLoadingCorrelation) loadOsintCorrelation(false);
+      return;
+    }
+    if (s.includes('risk')) {
+      setActiveTab('risk');
+      if (!customRisk && !isLoadingRisk) loadCustomRisk(false);
+      return;
+    }
+    // Recon dossier on the left panel
+    const el = document.getElementById('recon-dossier-panel');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const loadAttackSurface = async () => {
@@ -1641,7 +1685,7 @@ export const InvestigationWorkspace: React.FC = () => {
               <div className="space-y-2.5 max-h-[500px] overflow-y-auto pr-1 text-xs">
                 {evidenceList.length === 0 ? (
                   <div className="p-4 text-center text-slate-500 text-[11px] italic">
-                    No evidence collected yet. Answer mentor questions and click [ MARK AS EVIDENCE ].
+                    No student-marked evidence collected yet. Answer mentor questions and click [ MARK AS EVIDENCE ].
                   </div>
                 ) : (
                   evidenceList.map((ev, idx) => (
@@ -1657,6 +1701,40 @@ export const InvestigationWorkspace: React.FC = () => {
                       </div>
                     </div>
                   ))
+                )}
+
+                {evidenceCatalog.length > 0 && (
+                  <div className="pt-2 border-t border-white/10 space-y-2">
+                    <div className="flex items-center justify-between text-[10px] font-mono">
+                      <span className="text-[#7efeff] font-bold uppercase">Linked OSINT Evidence ({evidenceCatalog.length})</span>
+                      {evidenceValidation && (
+                        <span className={evidenceValidation.isIntegrityValid ? 'text-emerald-400' : 'text-amber-300'}>
+                          {evidenceValidation.isIntegrityValid ? 'Integrity Verified' : `${evidenceValidation.brokenReferenceCount + evidenceValidation.missingReferenceCount} Link Issue(s)`}
+                        </span>
+                      )}
+                    </div>
+                    {evidenceCatalog.slice(0, 15).map((ev: any) => (
+                      <div key={ev.evidenceId} className="p-2.5 bg-black/40 rounded border border-white/10 space-y-1 text-[10px]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[#7efeff] font-semibold">{ev.sourceModule}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-black/60 border border-white/15 text-emerald-300">
+                            {ev.verificationStatus} • {ev.confidence}%
+                          </span>
+                        </div>
+                        <div className="text-slate-200 font-mono text-[9px] break-all">{ev.description}</div>
+                        <div className="flex items-center justify-between text-[9px] text-slate-400">
+                          <span>Linked Findings: {ev.findingIds?.length || 1} ({ev.relationshipType})</span>
+                          <button
+                            type="button"
+                            onClick={() => navigateToEvidenceOrigin(ev.sourceModule)}
+                            className="text-[#00ff99] hover:underline cursor-pointer"
+                          >
+                            View Original Evidence →
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
             )}
@@ -1941,7 +2019,7 @@ export const InvestigationWorkspace: React.FC = () => {
                                     onClick={() => setExpandedCfIds((prev) => ({ ...prev, [f.findingId]: !prev[f.findingId] }))}
                                     className="text-[#7efeff] hover:underline cursor-pointer"
                                   >
-                                    {isExp ? 'Hide Details ▲' : 'Show Details ▼'}
+                                    {isExp ? 'Hide Explanation ▲' : 'Explain Finding ▼'}
                                   </button>
                                   <button
                                     type="button"
@@ -1959,28 +2037,62 @@ export const InvestigationWorkspace: React.FC = () => {
                                   </button>
                                 </div>
                                 {isExp && (
-                                  <div className="pt-1.5 mt-1 border-t border-white/10 space-y-1 text-[10px] text-slate-300">
+                                  <div className="pt-2 mt-1 border-t border-white/10 space-y-2 text-[10px] text-slate-300">
+                                    {f.explanation && (
+                                      <div className="p-2 rounded bg-black/50 border border-white/10 space-y-1.5">
+                                        <div className="flex items-center justify-between">
+                                          <span className="text-[#00ff99] font-bold uppercase text-[9px]">
+                                            Structured Finding Explanation ({f.explanation.explanationSource})
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={() => handleEnrichFindingAi(f.findingId)}
+                                            disabled={enrichingFindingId === f.findingId}
+                                            className="text-[9px] px-1.5 py-0.5 rounded border border-cyan-400/40 text-cyan-300 hover:bg-cyan-500/10 disabled:opacity-50 cursor-pointer"
+                                          >
+                                            {enrichingFindingId === f.findingId ? 'Enriching...' : 'AI Enrich'}
+                                          </button>
+                                        </div>
+                                        {f.explanation.aiSummary && (
+                                          <div className="p-1.5 rounded bg-cyan-950/40 border border-cyan-500/30 text-cyan-100">
+                                            <span className="font-semibold">AI Summary:</span> {f.explanation.aiSummary}
+                                          </div>
+                                        )}
+                                        <div><span className="text-slate-400 font-semibold">Technical Details:</span> {f.explanation.technicalExplanation}</div>
+                                        <div><span className="text-slate-400 font-semibold">Security Impact:</span> {f.explanation.securitySignificance} {f.explanation.potentialImpact}</div>
+                                        <div><span className="text-slate-400 font-semibold">Evidence-Based Reasoning:</span> {f.explanation.evidenceBasedReasoning}</div>
+                                        <div><span className="text-slate-400 font-semibold">Confidence Explanation:</span> {f.explanation.confidenceExplanation}</div>
+                                        <div className="text-amber-300/80"><span className="font-semibold">False Positive Considerations:</span> {f.explanation.falsePositiveConsiderations}</div>
+                                      </div>
+                                    )}
                                     <div><span className="text-slate-400 font-semibold">Affected Assets:</span> {(f.affectedAssets || []).slice(0, 6).join(', ')}</div>
-                                    <div><span className="text-slate-400 font-semibold">Sources:</span> {(f.sourceModules || []).join(', ')}</div>
-                                    <div><span className="text-slate-400 font-semibold">Entities / Relationships:</span> {f.supportingEntities?.length || 0} entities, {f.supportingRelationships?.length || 0} relationships</div>
-                                    {f.evidenceReferences?.length > 0 && (
-                                      <div>
-                                        <span className="text-slate-400 font-semibold">Evidence References:</span>
-                                        <ul className="list-disc list-inside font-mono text-[9px] text-slate-300 break-all mt-0.5">
-                                          {f.evidenceReferences.slice(0, 4).map((ev: string, i: number) => <li key={i}>{ev}</li>)}
-                                        </ul>
+                                    <div><span className="text-slate-400 font-semibold">Source Modules:</span> {(f.sourceModules || []).join(', ')}</div>
+                                    {Array.isArray(f.linkedEvidence) && f.linkedEvidence.length > 0 && (
+                                      <div className="space-y-1">
+                                        <span className="text-slate-400 font-semibold">Linked Evidence ({f.linkedEvidence.length}):</span>
+                                        {f.linkedEvidence.slice(0, 4).map((ev: any) => (
+                                          <div key={ev.evidenceId} className="p-1.5 rounded bg-black/50 border border-white/5 flex items-center justify-between gap-2">
+                                            <div className="font-mono text-[9px] text-slate-300 break-all">
+                                              <span className="text-[#7efeff]">[{ev.sourceModule}]</span> {ev.description}
+                                            </div>
+                                            <button
+                                              type="button"
+                                              onClick={() => navigateToEvidenceOrigin(ev.sourceModule)}
+                                              className="text-[9px] text-[#00ff99] hover:underline shrink-0 cursor-pointer"
+                                            >
+                                              View Original Evidence →
+                                            </button>
+                                          </div>
+                                        ))}
                                       </div>
                                     )}
                                     {f.recommendations?.length > 0 && (
                                       <div>
-                                        <span className="text-[#00ff99] font-semibold">Recommendations:</span>
+                                        <span className="text-[#00ff99] font-semibold">Remediation:</span>
                                         <ul className="list-disc list-inside mt-0.5">
                                           {f.recommendations.map((rec: string, i: number) => <li key={i}>{rec}</li>)}
                                         </ul>
                                       </div>
-                                    )}
-                                    {f.limitations?.length > 0 && (
-                                      <div className="text-amber-300/80"><span className="font-semibold">Limitations:</span> {f.limitations.join(' ')}</div>
                                     )}
                                   </div>
                                 )}
