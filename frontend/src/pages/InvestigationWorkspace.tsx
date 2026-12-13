@@ -2529,6 +2529,7 @@ export const InvestigationWorkspace: React.FC = () => {
                   isLoading={isLoadingInvestigationGraph}
                   onRefresh={loadInvestigationGraph}
                   onNavigateSource={navigateToEvidenceOrigin}
+                  onNavigateTab={(tab) => setActiveTab(tab)}
                   focusedEdgeId={graphFocusEdgeId}
                   focusedNodeId={graphFocusNodeId}
                 />

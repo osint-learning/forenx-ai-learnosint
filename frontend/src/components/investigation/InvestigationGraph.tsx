@@ -64,7 +64,10 @@ export interface InvestigationGraphEdge {
   confidenceLabel: string;
   directObservation: boolean;
   observationKind: "Direct" | "Inferred";
+  isDirected?: boolean;
+  reviewStatus?: "Unreviewed" | "Reviewed" | "Disputed";
   supportingEvidence?: string[];
+  conflictingEvidence?: Array<{ findingId?: string; evidenceId?: string; description?: string; sourceModule?: string }>;
   validationStatus?: string;
   verificationStatus?: string;
   explanation?: string;
@@ -93,11 +96,17 @@ interface InvestigationGraphProps {
       directEdges: number;
       inferredEdges: number;
       conflictingEdges?: number;
+      reviewSummary?: {
+        reviewedCount: number;
+        disputedCount: number;
+        unreviewedCount: number;
+      };
     };
   } | null;
   isLoading?: boolean;
   onRefresh?: () => void;
   onNavigateSource?: (sourceModule: string) => void;
+  onNavigateTab?: (tab: "findings" | "correlated-findings" | "evidence" | "relationships" | "attack-surface") => void;
   focusedEdgeId?: string | null;
   focusedNodeId?: string | null;
 }
@@ -159,6 +168,7 @@ export const InvestigationGraph: React.FC<InvestigationGraphProps> = ({
   isLoading = false,
   onRefresh,
   onNavigateSource,
+  onNavigateTab,
   focusedEdgeId = null,
   focusedNodeId = null,
 }) => {
@@ -166,6 +176,14 @@ export const InvestigationGraph: React.FC<InvestigationGraphProps> = ({
   const [nodeTypeFilter, setNodeTypeFilter] = useState("All");
   const [relFilter, setRelFilter] = useState("All");
   const [confFilter, setConfFilter] = useState("All");
+  const [reviewFilter, setReviewFilter] = useState("All");
+  const [enabledGroups, setEnabledGroups] = useState<Record<string, boolean>>({
+    entity_entity: true,
+    entity_finding: true,
+    finding_evidence: true,
+    finding_finding: true,
+  });
+  const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -268,11 +286,13 @@ export const InvestigationGraph: React.FC<InvestigationGraphProps> = ({
   const visibleEdges = useMemo(() => {
     return allEdges.filter((e) => {
       if (!visibleNodeIds.has(e.source) || !visibleNodeIds.has(e.target)) return false;
+      if (enabledGroups[e.relationshipGroup] === false) return false;
       if (relFilter !== "All" && e.type !== relFilter) return false;
       if (confFilter !== "All" && e.confidenceLabel !== confFilter) return false;
+      if (reviewFilter !== "All" && (e.reviewStatus || "Unreviewed") !== reviewFilter) return false;
       return true;
     });
-  }, [allEdges, visibleNodeIds, relFilter, confFilter]);
+  }, [allEdges, visibleNodeIds, enabledGroups, relFilter, confFilter, reviewFilter]);
 
   // Layered deterministic layout: Entities (left/top), Findings (center), Evidence (right)
   const basePositions = useMemo(() => {
@@ -436,7 +456,7 @@ export const InvestigationGraph: React.FC<InvestigationGraphProps> = ({
       </div>
 
       {/* Filters */}
-      <div className="grid grid-cols-3 gap-1.5 text-[10px]">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px]">
         <select value={nodeTypeFilter} onChange={(e) => setNodeTypeFilter(e.target.value)} className="rounded bg-black/50 border border-white/15 px-2 py-1 text-white">
           <option value="All">All Nodes ({allNodes.length})</option>
           <option value="Entity">Entities ({data.summary?.entityCount ?? 0})</option>
@@ -455,6 +475,39 @@ export const InvestigationGraph: React.FC<InvestigationGraphProps> = ({
           <option value="Low">Low (1-39)</option>
           <option value="Insufficient Evidence">Insufficient Evidence (0)</option>
         </select>
+        <select value={reviewFilter} onChange={(e) => setReviewFilter(e.target.value)} className="rounded bg-black/50 border border-white/15 px-2 py-1 text-white">
+          <option value="All">All Review States</option>
+          <option value="Reviewed">Reviewed</option>
+          <option value="Unreviewed">Unreviewed</option>
+          <option value="Disputed">Disputed</option>
+        </select>
+      </div>
+
+      {/* Relationship Group Filters */}
+      <div className="flex flex-wrap items-center gap-1.5 text-[9px] font-mono">
+        <span className="text-slate-400">Groups:</span>
+        {[
+          { key: "entity_entity", label: "Entity → Entity" },
+          { key: "entity_finding", label: "Entity → Finding" },
+          { key: "finding_evidence", label: "Finding → Evidence" },
+          { key: "finding_finding", label: "Finding → Finding" },
+        ].map((g) => {
+          const active = enabledGroups[g.key] !== false;
+          return (
+            <button
+              key={g.key}
+              type="button"
+              onClick={() => setEnabledGroups((prev) => ({ ...prev, [g.key]: !active }))}
+              className={`px-2 py-0.5 rounded border cursor-pointer transition-colors ${
+                active
+                  ? "border-[#7efeff]/50 bg-[#7efeff]/15 text-[#7efeff]"
+                  : "border-white/15 bg-black/40 text-slate-500 line-through"
+              }`}
+            >
+              {g.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* Summary Statistics + Integrity Strip */}
@@ -559,6 +612,29 @@ export const InvestigationGraph: React.FC<InvestigationGraphProps> = ({
         }}
       >
         <svg viewBox="0 0 640 400" className="w-full h-full">
+          <defs>
+            {[
+              { id: "arrow-cyan", color: "#38bdf8" },
+              { id: "arrow-amber", color: "#f59e0b" },
+              { id: "arrow-orange", color: "#f97316" },
+              { id: "arrow-emerald", color: "#00ff99" },
+              { id: "arrow-red", color: "#ef4444" },
+              { id: "arrow-white", color: "#ffffff" },
+            ].map((m) => (
+              <marker
+                key={m.id}
+                id={m.id}
+                viewBox="0 0 10 10"
+                refX="18"
+                refY="5"
+                markerWidth="5.5"
+                markerHeight="5.5"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 1 L 10 5 L 0 9 z" fill={m.color} />
+              </marker>
+            ))}
+          </defs>
           <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}>
             {/* Edges */}
             {visibleEdges.map((edge) => {
@@ -567,20 +643,45 @@ export const InvestigationGraph: React.FC<InvestigationGraphProps> = ({
               if (!s || !t) return null;
               const isPath = pathEdgeSet.has(edge.id);
               const isSel = selectedEdgeId === edge.id;
+              const isHov = hoveredEdgeId === edge.id;
+              const isDisputed = edge.reviewStatus === "Disputed";
+              const isReviewed = edge.reviewStatus === "Reviewed";
               const isConflicting = edge.validationStatus === "Conflicting";
               const stroke = isPath
                 ? "#00ff99"
                 : isSel
                   ? "#ffffff"
-                  : isConflicting
-                    ? "#f97316"
-                    : edge.directObservation
-                      ? "#38bdf8"
-                      : "#f59e0b";
+                  : isDisputed
+                    ? "#ef4444"
+                    : isConflicting
+                      ? "#f97316"
+                      : isReviewed
+                        ? "#10b981"
+                        : edge.directObservation
+                          ? "#38bdf8"
+                          : "#f59e0b";
+              const markerId = isPath
+                ? "arrow-emerald"
+                : isSel
+                  ? "arrow-white"
+                  : isDisputed
+                    ? "arrow-red"
+                    : isConflicting
+                      ? "arrow-orange"
+                      : isReviewed
+                        ? "arrow-emerald"
+                        : edge.directObservation
+                          ? "arrow-cyan"
+                          : "arrow-amber";
+              const showLabel = isSel || isHov || visibleEdges.length <= 16;
+              const midX = (s.x + t.x) / 2;
+              const midY = (s.y + t.y) / 2;
               return (
                 <g
                   key={edge.id}
                   onClick={(ev) => { ev.stopPropagation(); setSelectedEdgeId(edge.id); setSelectedNodeId(null); }}
+                  onMouseEnter={() => setHoveredEdgeId(edge.id)}
+                  onMouseLeave={() => setHoveredEdgeId((cur) => (cur === edge.id ? null : cur))}
                   className="cursor-pointer"
                 >
                   <line
@@ -589,10 +690,24 @@ export const InvestigationGraph: React.FC<InvestigationGraphProps> = ({
                     x2={t.x}
                     y2={t.y}
                     stroke={stroke}
-                    strokeOpacity={isPath || isSel ? 0.95 : 0.45}
-                    strokeWidth={isPath || isSel ? 2.4 : 1.2}
-                    strokeDasharray={edge.directObservation && !isConflicting ? undefined : "4 3"}
+                    strokeOpacity={isPath || isSel || isHov ? 0.95 : 0.48}
+                    strokeWidth={isPath || isSel || isHov ? 2.4 : 1.25}
+                    strokeDasharray={edge.directObservation && !isConflicting && !isDisputed ? undefined : "4 3"}
+                    markerEnd={edge.isDirected !== false ? `url(#${markerId})` : undefined}
                   />
+                  {showLabel && (
+                    <text
+                      x={midX}
+                      y={midY - 3}
+                      textAnchor="middle"
+                      fill={isSel ? "#ffffff" : "#94a3b8"}
+                      fontSize="6.5"
+                      fontFamily="monospace"
+                      pointerEvents="none"
+                    >
+                      {edge.type}
+                    </text>
+                  )}
                 </g>
               );
             })}
@@ -709,8 +824,19 @@ export const InvestigationGraph: React.FC<InvestigationGraphProps> = ({
           {selectedNode.nodeKind === "Entity" && (
             <div className="space-y-1.5">
               <div className="text-slate-400">
+                <span className="text-slate-300 font-semibold">Entity Value:</span> {selectedNode.value || selectedNode.label}
+                {selectedNode.confidence !== null && selectedNode.confidence !== undefined && (
+                  <span className="ml-2 text-[#00ff99]">• Confidence: {selectedNode.confidence}%</span>
+                )}
+              </div>
+              <div className="text-slate-400">
                 <span className="text-slate-300 font-semibold">Discovery Sources:</span> {(selectedNode.sources || []).join(", ") || "Unknown"}
               </div>
+              {Array.isArray(selectedNode.evidences) && selectedNode.evidences.length > 0 && (
+                <div className="text-slate-400 font-mono text-[9px] break-all">
+                  <span className="text-slate-300 font-semibold">Evidence References:</span> {selectedNode.evidences.slice(0, 4).join(" ; ")}
+                </div>
+              )}
               {selectedNode.attributes && Object.keys(selectedNode.attributes).length > 0 && (
                 <div className="flex flex-wrap gap-1 font-mono text-[9px]">
                   {Object.entries(selectedNode.attributes).slice(0, 6).map(([k, v]) => (
@@ -798,9 +924,30 @@ export const InvestigationGraph: React.FC<InvestigationGraphProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigateSource(selectedNode.sourceModule!)}
-                  className="text-[#00ff99] hover:underline cursor-pointer pt-0.5"
+                  className="text-[#00ff99] hover:underline cursor-pointer pt-0.5 mr-3"
                 >
                   View Original Evidence →
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Direct Workspace Tab Navigation */}
+          {onNavigateTab && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-white/10 text-[9px] font-mono">
+              <span className="text-slate-400">Navigate:</span>
+              <button type="button" onClick={() => onNavigateTab("correlated-findings")} className="px-2 py-0.5 rounded border border-sky-500/35 text-sky-300 hover:bg-sky-500/10 cursor-pointer">
+                Findings
+              </button>
+              <button type="button" onClick={() => onNavigateTab("evidence")} className="px-2 py-0.5 rounded border border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/10 cursor-pointer">
+                Evidence
+              </button>
+              <button type="button" onClick={() => onNavigateTab("relationships")} className="px-2 py-0.5 rounded border border-[#7efeff]/35 text-[#7efeff] hover:bg-[#7efeff]/10 cursor-pointer">
+                Relationships
+              </button>
+              {selectedNode.nodeKind === "Entity" && (
+                <button type="button" onClick={() => onNavigateTab("attack-surface")} className="px-2 py-0.5 rounded border border-[#00ff99]/35 text-[#00ff99] hover:bg-[#00ff99]/10 cursor-pointer">
+                  Attack Surface
                 </button>
               )}
             </div>
@@ -810,26 +957,53 @@ export const InvestigationGraph: React.FC<InvestigationGraphProps> = ({
 
       {/* Selected Relationship Details Panel */}
       {selectedEdge && (
-        <div className="p-3 rounded bg-black/50 border border-[#00ff99]/30 space-y-1 text-[10px]">
+        <div className="p-3 rounded bg-black/50 border border-[#00ff99]/30 space-y-1.5 text-[10px]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-bold text-white">
               {nodeById.get(selectedEdge.source)?.label || selectedEdge.source} [{selectedEdge.type}] {nodeById.get(selectedEdge.target)?.label || selectedEdge.target}
             </span>
-            <span className="text-[#00ff99] font-mono">
-              {selectedEdge.confidence}% ({selectedEdge.confidenceLabel}) • {selectedEdge.observationKind}
-            </span>
+            <div className="flex items-center gap-1.5 font-mono text-[9px]">
+              <span
+                className={`px-1.5 py-0.5 rounded border ${
+                  selectedEdge.reviewStatus === "Reviewed"
+                    ? "border-emerald-500/40 bg-emerald-950/40 text-emerald-300"
+                    : selectedEdge.reviewStatus === "Disputed"
+                      ? "border-red-500/40 bg-red-950/40 text-red-300"
+                      : "border-slate-500/40 bg-black/50 text-slate-300"
+                }`}
+              >
+                {selectedEdge.reviewStatus || "Unreviewed"}
+              </span>
+              <span className="text-[#00ff99]">
+                {selectedEdge.confidence}% ({selectedEdge.confidenceLabel}) • {selectedEdge.observationKind}
+              </span>
+            </div>
           </div>
           {selectedEdge.explanation && <div className="text-slate-300">{selectedEdge.explanation}</div>}
           <div className="text-slate-400 font-mono text-[9px]">
-            Source: {selectedEdge.sourceModule || "Correlation"} • Validation: {selectedEdge.validationStatus || "Valid"}
+            Group: {selectedEdge.relationshipGroup} • Direction: {selectedEdge.isDirected !== false ? "Directed" : "Undirected"} • Source: {selectedEdge.sourceModule || "Correlation"} • Validation: {selectedEdge.validationStatus || "Valid"}
           </div>
           {selectedEdge.supportingEvidence && selectedEdge.supportingEvidence.length > 0 && (
             <div className="text-slate-300 font-mono text-[9px] break-all">
-              Supporting Evidence: {selectedEdge.supportingEvidence.slice(0, 2).join(" ; ")}
+              Supporting Evidence: {selectedEdge.supportingEvidence.slice(0, 3).join(" ; ")}
+            </div>
+          )}
+          {selectedEdge.conflictingEvidence && selectedEdge.conflictingEvidence.length > 0 && (
+            <div className="text-red-300 font-mono text-[9px] break-all">
+              Conflicting Evidence: {selectedEdge.conflictingEvidence.map((c) => c.description || c.evidenceId).filter(Boolean).slice(0, 3).join(" ; ")}
             </div>
           )}
           {selectedEdge.limitations && (
             <div className="text-amber-300/80 text-[9px]">Limitation: {selectedEdge.limitations}</div>
+          )}
+          {onNavigateTab && (
+            <button
+              type="button"
+              onClick={() => onNavigateTab("relationships")}
+              className="text-[9px] font-mono text-[#7efeff] hover:underline cursor-pointer pt-0.5"
+            >
+              Manage Review in Relationships Tab →
+            </button>
           )}
         </div>
       )}

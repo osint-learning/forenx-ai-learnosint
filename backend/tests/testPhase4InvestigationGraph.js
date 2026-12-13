@@ -109,7 +109,35 @@ function runTests() {
     },
   };
   const ffGraph = buildInvestigationGraph(sharedFindingsInv);
-  assert.ok(ffGraph.edges.some((e) => e.relationshipGroup === "finding_finding" && e.type === "corroborates_finding"), "Shared validated recon/evidence should create Finding->Finding edge");
+  const ffEdge = ffGraph.edges.find((e) => e.relationshipGroup === "finding_finding" && e.type === "corroborates_finding");
+  assert.ok(ffEdge, "Shared validated recon/evidence should create Finding->Finding edge");
+  assert.strictEqual(ffEdge.isDirected, false, "Cross-finding corroboration should be undirected");
+
+  // 2b. Review status enrichment, directed vs undirected, and filters
+  const reviewedGraph = buildInvestigationGraph({
+    ...sharedFindingsInv,
+    relationshipReviews: {
+      [ffEdge.id]: { status: "Reviewed" },
+      [graph.edges[0].id]: { status: "Disputed" },
+    },
+  });
+  const revFf = reviewedGraph.edges.find((e) => e.id === ffEdge.id);
+  assert.strictEqual(revFf.reviewStatus, "Reviewed");
+  assert.strictEqual(revFf.confidence, ffEdge.confidence, "Review status must never modify machine confidence");
+  assert.ok(reviewedGraph.summary.reviewSummary.reviewedCount >= 1);
+
+  const disputedOnly = buildInvestigationGraph(
+    {
+      ...sharedFindingsInv,
+      relationshipReviews: { [ffEdge.id]: { status: "Disputed" } },
+    },
+    { reviewStatus: "Disputed" }
+  );
+  assert.strictEqual(disputedOnly.edges.length, 1);
+  assert.strictEqual(disputedOnly.edges[0].reviewStatus, "Disputed");
+
+  const efOnly = buildInvestigationGraph(sharedFindingsInv, { relationshipGroups: ["finding_finding"] });
+  assert.ok(efOnly.edges.every((e) => e.relationshipGroup === "finding_finding"));
 
   // 3. Path Exploration & Cyclic Relationship Safety
   const cyclicEdges = [

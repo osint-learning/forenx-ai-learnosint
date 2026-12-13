@@ -2,6 +2,17 @@ const { runInvestigationCorrelation } = require("./correlation/correlationEngine
 const { generateCorrelatedFindingsReport } = require("./findings/findingGenerator");
 const { classifyFindingConfidence } = require("./findings/findingConfidenceEngine");
 
+const UNDIRECTED_REL_TYPES = new Set([
+    "shares_infrastructure",
+    "co_occurs_with",
+    "co_hosted_with",
+    "shared_nameserver",
+    "shared_mailserver",
+    "corroborates_finding",
+    "conflicts_with_finding",
+    "related_finding",
+]);
+
 function stableGraphEdgeId(prefix, a, b, type) {
     return `${prefix}_${a}__${type}__${b}`;
 }
@@ -41,6 +52,15 @@ function buildInvestigationGraph(investigation = {}, options = {}) {
     const confCategoryFilter = options.confidenceCategory && options.confidenceCategory !== "All"
         ? String(options.confidenceCategory)
         : null;
+    const relGroupFilter = Array.isArray(options.relationshipGroups) && options.relationshipGroups.length > 0
+        ? new Set(options.relationshipGroups.map((g) => String(g).toLowerCase()))
+        : null;
+    const reviewStatusFilter = options.reviewStatus && options.reviewStatus !== "All"
+        ? String(options.reviewStatus).toLowerCase()
+        : null;
+    const reviews = investigation.relationshipReviews && typeof investigation.relationshipReviews === "object"
+        ? investigation.relationshipReviews
+        : {};
 
     const nodeMap = new Map();
 
@@ -267,8 +287,27 @@ function buildInvestigationGraph(investigation = {}, options = {}) {
         );
     }
 
+    // Enrich all edges with persisted reviewStatus, directionality, and conflictingEvidence
+    const enrichedEdges = Array.from(edgeMap.values()).map((edge) => {
+        const rev = reviews[edge.id];
+        const reviewStatus = rev?.status === "Reviewed" || rev?.status === "Disputed" ? rev.status : "Unreviewed";
+        const isDirected = !UNDIRECTED_REL_TYPES.has(String(edge.type || "").toLowerCase());
+        const matchedConflicts = Array.isArray(edge.conflictingEvidence)
+            ? edge.conflictingEvidence
+            : (evidenceValidation.conflictingEvidence || []).filter(
+                  (c) => c && (c.findingId === edge.source || c.findingId === edge.target || c.evidenceId === edge.target)
+              );
+        return {
+            ...edge,
+            reviewStatus,
+            isDirected,
+            supportingEvidence: Array.isArray(edge.supportingEvidence) ? edge.supportingEvidence : [],
+            conflictingEvidence: matchedConflicts,
+        };
+    });
+
     const activeNodeIds = new Set(nodes.map((n) => n.id));
-    let edges = Array.from(edgeMap.values()).filter(
+    let edges = enrichedEdges.filter(
         (e) => activeNodeIds.has(e.source) && activeNodeIds.has(e.target)
     );
     if (relTypeFilter) {
@@ -277,12 +316,22 @@ function buildInvestigationGraph(investigation = {}, options = {}) {
     if (confCategoryFilter) {
         edges = edges.filter((e) => e.confidenceLabel === confCategoryFilter);
     }
+    if (relGroupFilter) {
+        edges = edges.filter((e) => relGroupFilter.has(String(e.relationshipGroup).toLowerCase()));
+    }
+    if (reviewStatusFilter) {
+        edges = edges.filter((e) => String(e.reviewStatus).toLowerCase() === reviewStatusFilter);
+    }
 
     const nodeKinds = {};
     for (const n of nodes) nodeKinds[n.nodeKind] = (nodeKinds[n.nodeKind] || 0) + 1;
 
     const relationshipTypes = {};
-    for (const e of edges) relationshipTypes[e.type] = (relationshipTypes[e.type] || 0) + 1;
+    const relationshipGroups = {};
+    for (const e of edges) {
+        relationshipTypes[e.type] = (relationshipTypes[e.type] || 0) + 1;
+        relationshipGroups[e.relationshipGroup] = (relationshipGroups[e.relationshipGroup] || 0) + 1;
+    }
 
     return {
         target: investigation.target || investigation.domain || "",
@@ -296,9 +345,15 @@ function buildInvestigationGraph(investigation = {}, options = {}) {
             findingCount: nodeKinds.Finding || 0,
             evidenceCount: nodeKinds.Evidence || 0,
             relationshipTypes,
+            relationshipGroups,
             directEdges: edges.filter((e) => e.directObservation).length,
             inferredEdges: edges.filter((e) => !e.directObservation).length,
             conflictingEdges: edges.filter((e) => e.validationStatus === "Conflicting").length,
+            reviewSummary: {
+                reviewedCount: edges.filter((e) => e.reviewStatus === "Reviewed").length,
+                disputedCount: edges.filter((e) => e.reviewStatus === "Disputed").length,
+                unreviewedCount: edges.filter((e) => e.reviewStatus === "Unreviewed").length,
+            },
         },
         generatedAt: new Date().toISOString(),
     };
