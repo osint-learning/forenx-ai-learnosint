@@ -657,6 +657,8 @@ const investigationSchema = new mongoose.Schema(
     }
 );
 
+investigationSchema.index({ user: 1, updatedAt: -1 });
+
 const Investigation = mongoose.model("Investigation", investigationSchema);
 Investigation.DEFAULT_MISSION = DEFAULT_MISSION;
 Investigation.DEFAULT_OBJECTIVES = DEFAULT_OBJECTIVES;

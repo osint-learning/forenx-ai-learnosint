@@ -12,7 +12,8 @@ import {
   Zap,
   User,
   LayoutDashboard,
-  ShieldAlert
+  ShieldAlert,
+  Radar
 } from "lucide-react";
 
 export const Navbar: React.FC = () => {
@@ -155,6 +156,14 @@ export const Navbar: React.FC = () => {
             className="!px-3 !py-1.5"
           >
             <span className="hidden sm:inline">Dashboard</span>
+          </GlowButton>
+          <GlowButton
+            variant="secondary"
+            icon={<Radar size={16} />}
+            onClick={() => navigate("/intelligence-dashboard")}
+            className="!px-3 !py-1.5"
+          >
+            <span className="hidden lg:inline">Intelligence Dashboard</span>
           </GlowButton>
 
           {/* ==================================================

@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import ProtectedRoute from "./ProtectedRoute";
 
 import { Dashboard } from "../pages/Dashboard";
+import { UnifiedIntelligenceDashboard } from "../pages/UnifiedIntelligenceDashboard";
 import { Learn } from "../pages/Learn";
 import { LessonDetail } from "../pages/LessonDetail";
 import { ToolExplorer } from "../pages/ToolExplorer";
@@ -54,6 +55,19 @@ export const AppRouter: React.FC = () => {
               <Navigate to="/admin" replace />
             ) : (
               <Dashboard />
+            )}
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/intelligence-dashboard"
+        element={
+          <ProtectedRoute>
+            {user?.role === "admin" ? (
+              <Navigate to="/admin" replace />
+            ) : (
+              <UnifiedIntelligenceDashboard />
             )}
           </ProtectedRoute>
         }

@@ -657,6 +657,81 @@ async resetLabProgress(
     return response.data?.data;
   },
 
+  async getDashboardOverview(investigationId?: string | null): Promise<any> {
+    requireToken("Please login to load dashboard overview.");
+    const params = investigationId ? { investigationId } : undefined;
+    const response = await apiClient.get(`/dashboard/overview`, { params });
+    return response.data?.data;
+  },
+
+  async getDashboardFindings(params: {
+    investigationId?: string | null;
+    severity?: string;
+    category?: string;
+    validationStatus?: string;
+    confidenceMin?: number;
+    confidenceMax?: number;
+    search?: string;
+    sortBy?: string;
+    sortOrder?: "asc" | "desc";
+    page?: number;
+    limit?: number;
+  } = {}): Promise<any> {
+    requireToken("Please login to load correlated findings.");
+    const cleanParams: Record<string, string | number> = {};
+    if (params.investigationId) cleanParams.investigationId = params.investigationId;
+    if (params.severity && params.severity !== "All") cleanParams.severity = params.severity;
+    if (params.category && params.category !== "All") cleanParams.category = params.category;
+    if (params.validationStatus && params.validationStatus !== "All") cleanParams.validationStatus = params.validationStatus;
+    if (typeof params.confidenceMin === "number") cleanParams.confidenceMin = params.confidenceMin;
+    if (typeof params.confidenceMax === "number") cleanParams.confidenceMax = params.confidenceMax;
+    if (params.search?.trim()) cleanParams.search = params.search.trim();
+    if (params.sortBy) cleanParams.sortBy = params.sortBy;
+    if (params.sortOrder) cleanParams.sortOrder = params.sortOrder;
+    if (params.page) cleanParams.page = params.page;
+    if (params.limit) cleanParams.limit = params.limit;
+    const response = await apiClient.get(`/dashboard/findings`, { params: cleanParams });
+    return response.data?.data;
+  },
+
+  async getDashboardRisk(params: {
+    investigationId?: string | null;
+    riskLevel?: string;
+    page?: number;
+    limit?: number;
+  } = {}): Promise<any> {
+    requireToken("Please login to load risk analytics.");
+    const cleanParams: Record<string, string | number> = {};
+    if (params.investigationId) cleanParams.investigationId = params.investigationId;
+    if (params.riskLevel && params.riskLevel !== "All") cleanParams.riskLevel = params.riskLevel;
+    if (params.page) cleanParams.page = params.page;
+    if (params.limit) cleanParams.limit = params.limit;
+    const response = await apiClient.get(`/dashboard/risk`, { params: cleanParams });
+    return response.data?.data;
+  },
+
+  async getDashboardAttackSurface(params: {
+    investigationId?: string | null;
+    entityType?: string;
+    riskLevel?: string;
+    exposureStatus?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  } = {}): Promise<any> {
+    requireToken("Please login to load attack surface.");
+    const cleanParams: Record<string, string | number> = {};
+    if (params.investigationId) cleanParams.investigationId = params.investigationId;
+    if (params.entityType && params.entityType !== "All") cleanParams.entityType = params.entityType;
+    if (params.riskLevel && params.riskLevel !== "All") cleanParams.riskLevel = params.riskLevel;
+    if (params.exposureStatus && params.exposureStatus !== "All") cleanParams.exposureStatus = params.exposureStatus;
+    if (params.search?.trim()) cleanParams.search = params.search.trim();
+    if (params.page) cleanParams.page = params.page;
+    if (params.limit) cleanParams.limit = params.limit;
+    const response = await apiClient.get(`/dashboard/attack-surface`, { params: cleanParams });
+    return response.data?.data;
+  },
+
   async getGuidancePath(id: string, mode?: "beginner" | "analyst"): Promise<any> {
     requireToken("Please login to fetch investigation path.");
     const qs = mode ? `?mode=${encodeURIComponent(mode)}` : "";

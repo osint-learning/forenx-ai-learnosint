@@ -61,6 +61,7 @@ app.use("/api", require("./routes"));
 app.use("/api/auth", require("./routes/authRoutes"));
 app.use("/api/recon", require("./routes/reconRoutes"));
 app.use("/api/investigations", investigationRoutes);
+app.use("/api/dashboard", require("./routes/dashboardRoutes"));
 app.use("/api/ai", require("./routes/aiRoutes"));
 app.use("/api/admin", adminRoutes);
 app.use("/api/tools", toolRoutes);
