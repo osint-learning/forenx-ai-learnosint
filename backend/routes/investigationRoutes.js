@@ -20,6 +20,7 @@ const {
     generateRiskAssessment,
     finalizeInvestigation,
     getInvestigationReport,
+    getIntegratedReportEndpoint,
     getAllUserReports,
 } = require("../controllers/investigationController");
 const {
@@ -113,6 +114,7 @@ router.post("/:id/risk-assessment", protect, generateRiskAssessment);
 // Finalization and Professional Report routes
 router.post("/:id/finalize", protect, finalizeInvestigation);
 router.get("/:id/report", protect, getInvestigationReport);
+router.get("/:id/report/integrated", protect, getIntegratedReportEndpoint);
 router.post("/:id/report", protect, createReport);
 
 // Phase 5: AI-Assisted Investigation endpoints

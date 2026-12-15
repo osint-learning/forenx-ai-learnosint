@@ -1249,6 +1249,8 @@ const finalizeInvestigation = asyncHandler(async (req, res) => {
     });
 });
 
+const { buildIntegratedReport, VALID_REPORT_MODES } = require("../services/investigation/integratedReportService");
+
 // @desc    Get complete professional report
 // @route   GET /api/investigations/:id/report
 // @access  Private
@@ -1268,6 +1270,34 @@ const getInvestigationReport = asyncHandler(async (req, res) => {
     res.json({
         success: true,
         report: investigation.report,
+    });
+});
+
+// @desc    Get Integrated Investigation Report (Stage 4: Beginner / Analyst)
+// @route   GET /api/investigations/:id/report/integrated
+// @access  Private
+const getIntegratedReportEndpoint = asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(400).json({ success: false, message: "Invalid investigation ID" });
+    }
+
+    const rawMode = req.query?.mode !== undefined ? String(req.query.mode).trim().toLowerCase() : null;
+    if (rawMode !== null && !VALID_REPORT_MODES.has(rawMode)) {
+        return res.status(400).json({ success: false, message: "Invalid mode. Expected 'beginner' or 'analyst'." });
+    }
+
+    const investigation = await Investigation.findOne({ _id: id, user: req.user._id }).lean();
+    if (!investigation) {
+        return res.status(404).json({ success: false, message: "Investigation not found" });
+    }
+
+    const effectiveMode = rawMode || (investigation.experienceLevel === "analyst" ? "analyst" : "beginner");
+    const report = buildIntegratedReport(investigation, { mode: effectiveMode });
+
+    res.json({
+        success: true,
+        data: report,
     });
 });
 
@@ -1323,6 +1353,7 @@ module.exports = {
     generateRiskAssessment,
     finalizeInvestigation,
     getInvestigationReport,
+    getIntegratedReportEndpoint,
     getAllUserReports,
 };
 
