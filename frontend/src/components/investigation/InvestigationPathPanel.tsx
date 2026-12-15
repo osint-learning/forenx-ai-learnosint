@@ -47,6 +47,8 @@ interface NextStepRecommendations {
   guidanceSource: string;
   mode?: "beginner" | "analyst";
   aiModel?: string | null;
+  relatedFindingsCount?: number | null;
+  relatedEvidenceCount?: number | null;
 }
 
 export interface GuidanceStepItem {
@@ -66,6 +68,27 @@ export interface GuidanceStepItem {
   reopenedReason?: string | null;
   rationaleSource?: string;
   isVerifiedFact?: boolean;
+  dependsOn?: string[];
+  prerequisites?: Array<{
+    stepId: string;
+    ruleKey?: string | null;
+    title: string;
+    status: string;
+  }>;
+  prerequisitesMet?: boolean;
+  relatedFindingsCount?: number | null;
+  relatedEvidenceCount?: number | null;
+  relatedFindings?: Array<{
+    findingId: string;
+    title: string;
+    severity?: string;
+    confidence?: number | null;
+  }>;
+  relatedEvidence?: Array<{
+    evidenceId?: string | null;
+    title: string;
+    sourceModule?: string;
+  }>;
   beginnerGuidance?: BeginnerStepGuidance;
   analystGuidance?: AnalystStepGuidance;
 }
@@ -316,6 +339,24 @@ export const InvestigationPathPanel: React.FC<InvestigationPathPanelProps> = ({
           <div className="flex flex-wrap items-center gap-2 text-[9px] font-mono text-slate-400">
             <span>Module: <span className="text-[#00ff99]">{data.nextStepRecommendations.recommendedModule}</span></span>
             <span>• Tool: <span className="text-[#7efeff]">{data.nextStepRecommendations.recommendedTool}</span></span>
+            <span>
+              • Findings:{" "}
+              <span className="text-white">
+                {data.nextStepRecommendations.relatedFindingsCount !== null &&
+                data.nextStepRecommendations.relatedFindingsCount !== undefined
+                  ? data.nextStepRecommendations.relatedFindingsCount
+                  : "Unavailable"}
+              </span>
+            </span>
+            <span>
+              • Evidence:{" "}
+              <span className="text-white">
+                {data.nextStepRecommendations.relatedEvidenceCount !== null &&
+                data.nextStepRecommendations.relatedEvidenceCount !== undefined
+                  ? data.nextStepRecommendations.relatedEvidenceCount
+                  : "Unavailable"}
+              </span>
+            </span>
             {onNavigateModule && (
               <button
                 type="button"
@@ -406,6 +447,71 @@ export const InvestigationPathPanel: React.FC<InvestigationPathPanelProps> = ({
         </div>
       )}
 
+      {/* Visual Investigation Roadmap */}
+      {data.steps.length > 0 && (
+        <div className="p-2.5 rounded bg-black/45 border border-white/10 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[9px] font-mono">
+            <span className="uppercase font-bold text-[#00ff99]">Visual Investigation Roadmap</span>
+            <span className="text-slate-400">Click any step node to inspect dependencies &amp; details</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {data.steps.map((step, idx) => {
+              const isRecommended =
+                data.adaptiveSummary?.mostImportantPendingAction?.title === step.title ||
+                (step.status === "pending" && data.steps.findIndex((s) => s.status === "pending") === idx);
+              return (
+                <button
+                  key={`roadmap-${step.stepId}`}
+                  type="button"
+                  onClick={() => setExpandedStepIds((p) => ({ ...p, [step.stepId]: true }))}
+                  className={`text-left p-2 rounded border transition-all cursor-pointer space-y-1 ${
+                    isRecommended
+                      ? "border-[#00ff99] bg-[#00ff99]/10"
+                      : step.status === "completed"
+                        ? "border-emerald-500/40 bg-emerald-950/20"
+                        : step.status === "blocked"
+                          ? "border-red-500/40 bg-red-950/20"
+                          : step.status === "skipped"
+                            ? "border-slate-600/40 bg-black/30 opacity-75"
+                            : "border-white/15 bg-black/50 hover:border-[#7efeff]/50"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1 font-mono text-[9px]">
+                    <span className="text-slate-400">
+                      #{idx + 1} {isRecommended ? "• RECOMMENDED" : ""}
+                    </span>
+                    <span className={`px-1.5 py-0.2 rounded border uppercase ${STATUS_STYLES[step.status] || STATUS_STYLES.pending}`}>
+                      {step.status}
+                    </span>
+                  </div>
+                  <div className="text-[10px] font-semibold text-white truncate">{step.title}</div>
+                  <div className="text-[9px] font-mono text-slate-400 flex flex-wrap gap-2">
+                    <span>{step.priority}</span>
+                    <span>
+                      • Findings:{" "}
+                      {step.relatedFindingsCount !== null && step.relatedFindingsCount !== undefined
+                        ? step.relatedFindingsCount
+                        : "Unavailable"}
+                    </span>
+                    <span>
+                      • Evidence:{" "}
+                      {step.relatedEvidenceCount !== null && step.relatedEvidenceCount !== undefined
+                        ? step.relatedEvidenceCount
+                        : "Unavailable"}
+                    </span>
+                  </div>
+                  {Array.isArray(step.prerequisites) && step.prerequisites.length > 0 && (
+                    <div className="text-[8px] font-mono text-cyan-300/90 truncate">
+                      Requires: {step.prerequisites.map((p) => p.title).join(", ")}
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Steps List */}
       <div className="space-y-2">
         {data.steps.map((step) => {
@@ -427,8 +533,36 @@ export const InvestigationPathPanel: React.FC<InvestigationPathPanelProps> = ({
 
               <div className="text-[10px] text-slate-300">{step.rationale}</div>
               <div className="text-[9px] font-mono text-slate-400">
-                Module: {step.targetModule} • Tool: {step.recommendedTool}
+                Module: {step.targetModule} • Tool: {step.recommendedTool} • Findings:{" "}
+                <span className="text-white">
+                  {step.relatedFindingsCount !== null && step.relatedFindingsCount !== undefined
+                    ? step.relatedFindingsCount
+                    : "Unavailable"}
+                </span>{" "}
+                • Evidence:{" "}
+                <span className="text-white">
+                  {step.relatedEvidenceCount !== null && step.relatedEvidenceCount !== undefined
+                    ? step.relatedEvidenceCount
+                    : "Unavailable"}
+                </span>
               </div>
+              {Array.isArray(step.prerequisites) && step.prerequisites.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1 text-[9px] font-mono">
+                  <span className="text-slate-400">Prerequisites:</span>
+                  {step.prerequisites.map((pr) => (
+                    <span
+                      key={pr.stepId}
+                      className={`px-1.5 py-0.5 rounded border ${
+                        pr.status === "completed" || pr.status === "skipped"
+                          ? "border-emerald-500/35 bg-emerald-950/30 text-emerald-300"
+                          : "border-amber-500/35 bg-amber-950/30 text-amber-300"
+                      }`}
+                    >
+                      {pr.title} ({pr.status})
+                    </span>
+                  ))}
+                </div>
+              )}
 
               {step.blockedReason && (
                 <div className="text-[9px] font-mono text-red-300">Blocked: {step.blockedReason}</div>
@@ -491,6 +625,18 @@ export const InvestigationPathPanel: React.FC<InvestigationPathPanelProps> = ({
                   <div><span className="text-slate-400 font-semibold">Expected Value:</span> {step.expectedValue}</div>
                   {step.priorityReason && (
                     <div><span className="text-slate-400 font-semibold">Priority Basis:</span> {step.priorityReason}</div>
+                  )}
+                  {Array.isArray(step.relatedFindings) && step.relatedFindings.length > 0 && (
+                    <div>
+                      <span className="text-slate-400 font-semibold">Related Findings:</span>{" "}
+                      {step.relatedFindings.map((rf) => `${rf.title} (${rf.severity || "Info"})`).join(" ; ")}
+                    </div>
+                  )}
+                  {Array.isArray(step.relatedEvidence) && step.relatedEvidence.length > 0 && (
+                    <div>
+                      <span className="text-slate-400 font-semibold">Related Evidence:</span>{" "}
+                      {step.relatedEvidence.map((re) => `[${re.sourceModule || "Evidence"}] ${re.title}`).join(" ; ")}
+                    </div>
                   )}
                   {experienceLevel === "beginner" && step.beginnerGuidance && (
                     <div className="p-2 rounded bg-emerald-950/25 border border-[#00ff99]/25 space-y-1 mt-1">

@@ -145,6 +145,7 @@ function buildCandidateSteps(snap, previousGuidanceState = null) {
             : `No structured reconnaissance data is stored yet for ${snap.target}.`,
         targetModule: "Recon Intelligence Dossier",
         recommendedTool: "Recon Engine (Passive DNS/HTTP/SSL)",
+        dependsOnRuleKeys: [],
         dataSignature: `recon:${snap.hasRecon}:${snap.missingHeaders.length}`,
         systemBlocked: !snap.hasRecon && !snap.target,
         blockedReason: !snap.hasRecon && !snap.target ? "Target domain or host is missing from investigation." : null,
@@ -172,6 +173,7 @@ function buildCandidateSteps(snap, previousGuidanceState = null) {
             : `Correlation identified ${snap.entityCount} entities and ${snap.relCount} relationships for ${snap.target}.`,
         targetModule: "OSINT Correlation",
         recommendedTool: "OSINT Correlation Engine",
+        dependsOnRuleKeys: ["PATH_RECON_INSPECTION"],
         dataSignature: `corr:${Boolean(snap.corr)}:${snap.entityCount}:${snap.relCount}`,
         systemBlocked: !snap.hasRecon,
         blockedReason: !snap.hasRecon ? "Blocked until initial reconnaissance data is available." : null,
@@ -201,6 +203,7 @@ function buildCandidateSteps(snap, previousGuidanceState = null) {
             : `${snap.findingCount} correlated finding(s) (${snap.highSeverityFindingCount} High/Critical) are available for review.`,
         targetModule: "Correlated Findings",
         recommendedTool: "Finding Intelligence Engine",
+        dependsOnRuleKeys: ["PATH_RECON_INSPECTION", "PATH_OSINT_CORRELATION"],
         dataSignature: `findings:${Boolean(snap.gen)}:${snap.findingCount}:${snap.highSeverityFindingCount}`,
         systemBlocked: !snap.hasRecon,
         blockedReason: !snap.hasRecon ? "Blocked until reconnaissance observations exist." : null,
@@ -219,6 +222,7 @@ function buildCandidateSteps(snap, previousGuidanceState = null) {
             rationale: `Detected ${snap.missingRefs} missing, ${snap.brokenRefs} broken, and ${snap.conflictingEv} conflicting evidence reference(s).`,
             targetModule: "Evidence",
             recommendedTool: "Evidence Linking Inspector",
+            dependsOnRuleKeys: ["PATH_CORRELATED_FINDINGS"],
             dataSignature: `ev:${snap.missingRefs}:${snap.brokenRefs}:${snap.conflictingEv}`,
             systemBlocked: !snap.gen,
             blockedReason: !snap.gen ? "Blocked until findings and evidence catalog are generated." : null,
@@ -244,6 +248,7 @@ function buildCandidateSteps(snap, previousGuidanceState = null) {
                 : "Verify direct vs inferred relationship evidence in the Relationships explorer.",
             targetModule: "Relationships",
             recommendedTool: "Investigation Relationships Explorer",
+            dependsOnRuleKeys: ["PATH_OSINT_CORRELATION"],
             dataSignature: `relrev:${snap.unreviewedInferred}:${snap.relCount}`,
             systemBlocked: !snap.corr || snap.relCount === 0,
             blockedReason: !snap.corr || snap.relCount === 0 ? "Blocked until OSINT relationships are extracted." : null,
@@ -263,6 +268,7 @@ function buildCandidateSteps(snap, previousGuidanceState = null) {
             rationale: `Missing headers observed: ${snap.missingHeaders.map((h) => sanitizeUntrustedText(h.header, 40)).slice(0, 4).join(", ")}.`,
             targetModule: "Correlated Findings",
             recommendedTool: "Security Header Analysis",
+            dependsOnRuleKeys: ["PATH_RECON_INSPECTION"],
             dataSignature: `headers:${snap.missingHeaders.length}`,
             systemBlocked: false,
             blockedReason: null,
@@ -288,6 +294,7 @@ function buildCandidateSteps(snap, previousGuidanceState = null) {
             : `Overall risk score (${snap.risk.overallRiskScore ?? "N/A"}) is available; verify top-risk mitigations.`,
         targetModule: "Risk Assessment",
         recommendedTool: "Custom Risk Scoring Engine",
+        dependsOnRuleKeys: ["PATH_CORRELATED_FINDINGS"],
         dataSignature: `risk:${Boolean(snap.risk)}:${snap.risk?.overallRiskScore ?? "none"}:${snap.highSeverityFindingCount}`,
         systemBlocked: !snap.hasRecon,
         blockedReason: !snap.hasRecon ? "Blocked until reconnaissance and finding data are available." : null,
@@ -305,6 +312,7 @@ function buildCandidateSteps(snap, previousGuidanceState = null) {
         rationale: "Visualizing asset exposure and entity-finding-evidence paths uncovers overlooked pivots.",
         targetModule: "Investigation Graph",
         recommendedTool: "Investigation Graph Path Explorer",
+        dependsOnRuleKeys: ["PATH_OSINT_CORRELATION"],
         dataSignature: `viz:${snap.entityCount}:${snap.findingCount}`,
         systemBlocked: !snap.corr || snap.entityCount === 0,
         blockedReason: !snap.corr || snap.entityCount === 0 ? "Blocked until OSINT entities are available." : null,
@@ -381,6 +389,7 @@ function mergeStepStates(candidates = [], previousGuidanceState = null, target =
             status,
             blockedReason: c.systemBlocked ? c.blockedReason : null,
             reopenedReason,
+            dependsOnRuleKeys: Array.isArray(c.dependsOnRuleKeys) ? c.dependsOnRuleKeys : [],
             dataSignature: c.dataSignature,
             rationaleSource: "deterministic",
             isVerifiedFact: false,
@@ -399,6 +408,139 @@ function mergeStepStates(candidates = [], previousGuidanceState = null, target =
     });
 
     return { steps: sorted, priorityChanges };
+}
+
+function validateAndResolveDependencies(steps = []) {
+    const byId = new Map(steps.map((s) => [s.stepId, s]));
+    const byRuleKey = new Map(steps.filter((s) => s.ruleKey).map((s) => [s.ruleKey, s.stepId]));
+
+    // 1. Resolve valid candidate dependency stepIds (ignoring invalid/nonexistent references & self-refs)
+    const rawDeps = new Map();
+    for (const step of steps) {
+        const deps = [];
+        if (Array.isArray(step.dependsOn)) {
+            for (const depId of step.dependsOn) {
+                if (typeof depId === "string" && byId.has(depId) && depId !== step.stepId && !deps.includes(depId)) {
+                    deps.push(depId);
+                }
+            }
+        }
+        if (Array.isArray(step.dependsOnRuleKeys)) {
+            for (const rk of step.dependsOnRuleKeys) {
+                const resolvedId = byRuleKey.get(rk);
+                if (resolvedId && resolvedId !== step.stepId && !deps.includes(resolvedId)) {
+                    deps.push(resolvedId);
+                }
+            }
+        }
+        rawDeps.set(step.stepId, deps);
+    }
+
+    // 2. Cycle prevention via DFS (remove any edge creating a cycle)
+    const safeDeps = new Map();
+    const hasPath = (fromId, targetId, adjMap, visited = new Set()) => {
+        if (fromId === targetId) return true;
+        if (visited.has(fromId)) return false;
+        visited.add(fromId);
+        for (const nxt of adjMap.get(fromId) || []) {
+            if (hasPath(nxt, targetId, adjMap, visited)) return true;
+        }
+        return false;
+    };
+
+    for (const step of steps) {
+        const clean = [];
+        for (const depId of rawDeps.get(step.stepId) || []) {
+            // Adding edge step.stepId -> depId creates a cycle iff depId can already reach step.stepId
+            if (!hasPath(depId, step.stepId, safeDeps)) {
+                clean.push(depId);
+            }
+        }
+        safeDeps.set(step.stepId, clean);
+    }
+
+    return steps.map((step) => {
+        const dependsOn = safeDeps.get(step.stepId) || [];
+        const prerequisites = dependsOn.map((id) => {
+            const p = byId.get(id);
+            return {
+                stepId: id,
+                ruleKey: p?.ruleKey || null,
+                title: p?.title || id,
+                status: p?.status || "pending",
+            };
+        });
+        const prerequisitesMet =
+            prerequisites.length === 0 ||
+            prerequisites.every((p) => p.status === "completed" || p.status === "skipped");
+
+        return {
+            ...step,
+            dependsOn,
+            prerequisites,
+            prerequisitesMet,
+        };
+    });
+}
+
+function attachStepRelatedIntelligence(steps = [], investigation = {}, snap = {}) {
+    const hasFindingsEngine = Boolean(snap.gen && Array.isArray(snap.gen.findings));
+    const allFindings = hasFindingsEngine ? snap.gen.findings : [];
+    const allEvidence = Array.isArray(snap.gen?.evidenceCatalog) ? snap.gen.evidenceCatalog : [];
+    const manualEvidence = Array.isArray(investigation.evidence) ? investigation.evidence : [];
+
+    return steps.map((step) => {
+        let relatedFindingsCount = null;
+        let relatedEvidenceCount = null;
+        let relatedFindings = [];
+        let relatedEvidence = [];
+
+        if (hasFindingsEngine) {
+            let matchedFindings = allFindings;
+            if (step.ruleKey === "PATH_SECURITY_HEADER_REVIEW") {
+                matchedFindings = allFindings.filter((f) =>
+                    String(f.category || "").toLowerCase().includes("header") ||
+                    String(f.title || "").toLowerCase().includes("header") ||
+                    String(f.title || "").toLowerCase().includes("csp") ||
+                    String(f.title || "").toLowerCase().includes("hsts")
+                );
+            } else if (step.ruleKey === "PATH_EVIDENCE_INTEGRITY") {
+                matchedFindings = allFindings.filter(
+                    (f) => Number(f.confidence || 0) < 50 || f.validationStatus === "unvalidated"
+                );
+            }
+            relatedFindingsCount = matchedFindings.length;
+            relatedFindings = matchedFindings.slice(0, 3).map((f) => ({
+                findingId: f.findingId || f.id,
+                title: f.title,
+                severity: f.severity,
+                confidence: f.confidence ?? null,
+            }));
+
+            const combinedEv = [...allEvidence, ...manualEvidence];
+            relatedEvidenceCount = combinedEv.length;
+            relatedEvidence = combinedEv.slice(0, 3).map((ev) => ({
+                evidenceId: ev.evidenceId || ev.id || null,
+                title: ev.title || ev.description || ev.originalReference || "Evidence record",
+                sourceModule: ev.sourceModule || ev.source || "Evidence",
+            }));
+        } else if (manualEvidence.length > 0) {
+            relatedEvidenceCount = manualEvidence.length;
+            relatedEvidence = manualEvidence.slice(0, 3).map((ev) => ({
+                evidenceId: ev.id || null,
+                title: ev.title || ev.description || "Evidence record",
+                sourceModule: ev.source || "Manual Evidence",
+            }));
+        }
+
+        return {
+            ...step,
+            relatedFindingsCount,
+            relatedEvidenceCount,
+            relatedFindings,
+            relatedEvidence,
+        };
+    });
 }
 
 function detectBottlenecks(snap, steps = [], stepHistory = []) {
@@ -548,7 +690,10 @@ async function generateInvestigationPath(investigation = {}, options = {}) {
     const askFn = options.askFn || askOllama;
     const snap = computeInvestigationSnapshot(investigation);
     const candidates = buildCandidateSteps(snap, investigation.guidanceState);
-    const { steps, priorityChanges } = mergeStepStates(candidates, investigation.guidanceState, snap.target, snap);
+    const mergedResult = mergeStepStates(candidates, investigation.guidanceState, snap.target, snap);
+    const stepsWithDeps = validateAndResolveDependencies(mergedResult.steps);
+    const steps = attachStepRelatedIntelligence(stepsWithDeps, investigation, snap);
+    const priorityChanges = mergedResult.priorityChanges;
 
     const prevStepHistory = Array.isArray(investigation.guidanceState?.stepHistory)
         ? investigation.guidanceState.stepHistory
@@ -748,7 +893,8 @@ function updateGuidanceStepStatus({ investigation = {}, stepId, status, note = "
         updatedAt: nowIso,
     };
 
-    const updatedSteps = activePath.steps.map((s, i) => (i === idx ? updatedStep : s));
+    const rawUpdatedSteps = activePath.steps.map((s, i) => (i === idx ? updatedStep : s));
+    const updatedSteps = validateAndResolveDependencies(rawUpdatedSteps);
     const summary = {
         totalSteps: updatedSteps.length,
         pendingCount: updatedSteps.filter((s) => s.status === "pending").length,
@@ -987,6 +1133,13 @@ function buildDeterministicNextStepRecommendation(investigation = {}, { mode = "
         mode: isAnalyst ? "analyst" : "beginner",
         aiModel: null,
         dataFingerprint: snap.dataFingerprint,
+        relatedFindingsCount: snap.gen ? snap.findingCount : null,
+        relatedEvidenceCount: snap.gen
+            ? (Array.isArray(snap.gen.evidenceCatalog) ? snap.gen.evidenceCatalog.length : 0) +
+              (Array.isArray(investigation.evidence) ? investigation.evidence.length : 0)
+            : Array.isArray(investigation.evidence) && investigation.evidence.length > 0
+              ? investigation.evidence.length
+              : null,
     };
 }
 
@@ -1094,6 +1247,7 @@ module.exports = {
     generateInvestigationPath,
     generateNextStepRecommendations,
     updateGuidanceStepStatus,
+    validateAndResolveDependencies,
     validateAiRationales,
     validateAiNextStepRecommendation,
     computeInvestigationSnapshot,

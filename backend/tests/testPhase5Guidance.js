@@ -4,6 +4,7 @@ const {
   generateInvestigationPath,
   generateNextStepRecommendations,
   updateGuidanceStepStatus,
+  validateAndResolveDependencies,
   validateAiRationales,
   validateAiNextStepRecommendation,
 } = require("../services/investigation/guidance/investigationPathService");
@@ -434,6 +435,47 @@ async function runTests() {
   const blockedInv = { target: "blocked.example", domain: "blocked.example" };
   const recBlocked = await generateNextStepRecommendations(blockedInv, { mode: "analyst", useAi: false });
   assert.ok(recBlocked.alternativeActions.length > 0, "Alternative actions should be provided when steps are blocked");
+
+  // 26. Stage 3 Step dependencies, invalid/circular prevention, re-evaluation & related counts
+  const corrStep = gen1.activePath.steps.find((s) => s.ruleKey === "PATH_OSINT_CORRELATION");
+  const reconStep = gen1.activePath.steps.find((s) => s.ruleKey === "PATH_RECON_INSPECTION");
+  assert.ok(corrStep && reconStep);
+  assert.ok(corrStep.dependsOn.includes(reconStep.stepId), "Correlation step should depend on Recon step");
+  assert.strictEqual(corrStep.relatedFindingsCount, null, "Unavailable generatedFindings should yield null (not fabricated 0)");
+
+  const withGenPath = await generateInvestigationPath({
+    ...inv,
+    generatedFindings: {
+      findings: [{ findingId: "f-1", title: "Missing CSP", severity: "High", confidence: 85 }],
+      evidenceCatalog: [{ evidenceId: "ev-1", title: "CSP Header", sourceModule: "Headers" }],
+    },
+  });
+  const withGenCorr = withGenPath.activePath.steps.find((s) => s.ruleKey === "PATH_OSINT_CORRELATION");
+  assert.strictEqual(withGenCorr.relatedFindingsCount, 1);
+  assert.strictEqual(withGenCorr.relatedEvidenceCount, 1);
+
+  // Invalid & circular dependency prevention
+  const cycleInput = [
+    { stepId: "step_a", ruleKey: "A", title: "Step A", status: "pending", dependsOn: ["step_b", "step_nonexistent", "step_a"] },
+    { stepId: "step_b", ruleKey: "B", title: "Step B", status: "pending", dependsOn: ["step_a"] },
+  ];
+  const resolvedCycle = validateAndResolveDependencies(cycleInput);
+  const resA = resolvedCycle.find((s) => s.stepId === "step_a");
+  const resB = resolvedCycle.find((s) => s.stepId === "step_b");
+  assert.ok(!resA.dependsOn.includes("step_nonexistent"), "Invalid dependency must be ignored");
+  assert.ok(!resA.dependsOn.includes("step_a"), "Self dependency must be rejected");
+  assert.ok(!(resA.dependsOn.includes("step_b") && resB.dependsOn.includes("step_a")), "Circular dependency must be prevented");
+
+  // Dependency re-evaluation on step completion (never auto-completes dependent step)
+  const afterReconDone = updateGuidanceStepStatus({
+    investigation: { ...inv, guidanceState: gen1.nextGuidanceState },
+    stepId: reconStep.stepId,
+    status: "completed",
+    userId: "user-1",
+  });
+  const updatedCorr = afterReconDone.nextGuidanceState.activePath.steps.find((s) => s.stepId === corrStep.stepId);
+  assert.strictEqual(updatedCorr.prerequisitesMet, true, "Dependent step should reflect completed prerequisite");
+  assert.strictEqual(updatedCorr.status, "pending", "Dependent step must NOT be auto-completed");
 
   console.log("ALL PHASE 5 STAGE 2, 3, 4 & ENHANCEMENT TESTS PASSED!");
 }
