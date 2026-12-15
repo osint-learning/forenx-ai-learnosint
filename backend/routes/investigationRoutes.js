@@ -21,6 +21,8 @@ const {
     finalizeInvestigation,
     getInvestigationReport,
     getIntegratedReportEndpoint,
+    exportReportJsonEndpoint,
+    exportReportPdfEndpoint,
     getAllUserReports,
 } = require("../controllers/investigationController");
 const {
@@ -115,6 +117,8 @@ router.post("/:id/risk-assessment", protect, generateRiskAssessment);
 router.post("/:id/finalize", protect, finalizeInvestigation);
 router.get("/:id/report", protect, getInvestigationReport);
 router.get("/:id/report/integrated", protect, getIntegratedReportEndpoint);
+router.get("/:id/report/export/json", protect, exportReportJsonEndpoint);
+router.get("/:id/report/export/pdf", protect, exportReportPdfEndpoint);
 router.post("/:id/report", protect, createReport);
 
 // Phase 5: AI-Assisted Investigation endpoints

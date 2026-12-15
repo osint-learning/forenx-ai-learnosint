@@ -1250,6 +1250,7 @@ const finalizeInvestigation = asyncHandler(async (req, res) => {
 });
 
 const { buildIntegratedReport, VALID_REPORT_MODES } = require("../services/investigation/integratedReportService");
+const { buildJsonExportPayload, generatePdfBuffer } = require("../services/investigation/reportExportService");
 
 // @desc    Get complete professional report
 // @route   GET /api/investigations/:id/report
@@ -1299,6 +1300,65 @@ const getIntegratedReportEndpoint = asyncHandler(async (req, res) => {
         success: true,
         data: report,
     });
+});
+
+// @desc    Export Integrated Investigation Report as JSON attachment
+// @route   GET /api/investigations/:id/report/export/json
+// @access  Private
+const exportReportJsonEndpoint = asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(400).json({ success: false, message: "Invalid investigation ID" });
+    }
+    const rawMode = req.query?.mode !== undefined ? String(req.query.mode).trim().toLowerCase() : null;
+    if (rawMode !== null && !VALID_REPORT_MODES.has(rawMode)) {
+        return res.status(400).json({ success: false, message: "Invalid mode. Expected 'beginner' or 'analyst'." });
+    }
+
+    const investigation = await Investigation.findOne({ _id: id, user: req.user._id }).lean();
+    if (!investigation) {
+        return res.status(404).json({ success: false, message: "Investigation not found" });
+    }
+
+    const effectiveMode = rawMode || (investigation.experienceLevel === "analyst" ? "analyst" : "beginner");
+    const exported = buildJsonExportPayload(investigation, { mode: effectiveMode });
+
+    res.setHeader("Content-Type", exported.contentType);
+    res.setHeader("Content-Disposition", `attachment; filename="${exported.filename}"`);
+    res.status(200).send(exported.content);
+});
+
+// @desc    Export Integrated Investigation Report as PDF attachment
+// @route   GET /api/investigations/:id/report/export/pdf
+// @access  Private
+const exportReportPdfEndpoint = asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(400).json({ success: false, message: "Invalid investigation ID" });
+    }
+    const rawMode = req.query?.mode !== undefined ? String(req.query.mode).trim().toLowerCase() : null;
+    if (rawMode !== null && !VALID_REPORT_MODES.has(rawMode)) {
+        return res.status(400).json({ success: false, message: "Invalid mode. Expected 'beginner' or 'analyst'." });
+    }
+
+    const investigation = await Investigation.findOne({ _id: id, user: req.user._id }).lean();
+    if (!investigation) {
+        return res.status(404).json({ success: false, message: "Investigation not found" });
+    }
+
+    try {
+        const effectiveMode = rawMode || (investigation.experienceLevel === "analyst" ? "analyst" : "beginner");
+        const exported = await generatePdfBuffer(investigation, { mode: effectiveMode });
+
+        if (req.aborted) return;
+        res.setHeader("Content-Type", exported.contentType);
+        res.setHeader("Content-Disposition", `attachment; filename="${exported.filename}"`);
+        res.status(200).send(exported.buffer);
+    } catch {
+        if (!res.headersSent) {
+            res.status(500).json({ success: false, message: "Failed to generate PDF report" });
+        }
+    }
 });
 
 // @desc    Get all completed investigation reports for current user (for Dashboard and Reports page)
@@ -1354,6 +1414,8 @@ module.exports = {
     finalizeInvestigation,
     getInvestigationReport,
     getIntegratedReportEndpoint,
+    exportReportJsonEndpoint,
+    exportReportPdfEndpoint,
     getAllUserReports,
 };
 
