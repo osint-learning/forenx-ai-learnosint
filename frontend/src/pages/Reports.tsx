@@ -15,12 +15,15 @@ import {
 } from 'lucide-react';
 import { OsintService } from '../services/api';
 import { InvestigationReportModal } from '../components/investigations/InvestigationReportModal';
+import { IntegratedReportModal } from '../components/investigations/IntegratedReportModal';
 
 export const Reports: React.FC = () => {
   const navigate = useNavigate();
   const [reports, setReports] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedReport, setSelectedReport] = useState<any | null>(null);
+  const [integratedReportInvId, setIntegratedReportInvId] = useState<string | null>(null);
+  const [exportingId, setExportingId] = useState<string | null>(null);
 
   const loadReports = async () => {
     try {
@@ -141,33 +144,58 @@ export const Reports: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="flex gap-2">
-                      {rep.executiveSummary && (
-                        <GlowButton
-                          variant="secondary"
-                          icon={<Eye size={14} />}
-                          onClick={() => setSelectedReport(rep)}
-                        >
-                          View Report
-                        </GlowButton>
-                      )}
+                    <div className="flex flex-wrap gap-2">
+                      <GlowButton
+                        variant="secondary"
+                        icon={<Eye size={14} />}
+                        onClick={() => setIntegratedReportInvId(item.investigationId)}
+                      >
+                        Integrated Report
+                      </GlowButton>
+                      <GlowButton
+                        variant="primary"
+                        disabled={exportingId === `${item.investigationId}:pdf`}
+                        icon={<Download size={14} />}
+                        onClick={async () => {
+                          try {
+                            setExportingId(`${item.investigationId}:pdf`);
+                            await OsintService.downloadIntegratedReportExport(item.investigationId, 'pdf', 'beginner');
+                          } finally {
+                            setExportingId(null);
+                          }
+                        }}
+                      >
+                        PDF
+                      </GlowButton>
+                      <GlowButton
+                        variant="secondary"
+                        disabled={exportingId === `${item.investigationId}:json`}
+                        icon={<Download size={14} />}
+                        onClick={async () => {
+                          try {
+                            setExportingId(`${item.investigationId}:json`);
+                            await OsintService.downloadIntegratedReportExport(item.investigationId, 'json', 'beginner');
+                          } finally {
+                            setExportingId(null);
+                          }
+                        }}
+                      >
+                        JSON
+                      </GlowButton>
                       {rep.executiveSummary ? (
                         <GlowButton
-                          variant="primary"
-                          icon={<Download size={14} />}
-                          onClick={() => {
-                            setSelectedReport(rep);
-                            setTimeout(() => window.print(), 350);
-                          }}
+                          variant="secondary"
+                          icon={<FileText size={14} />}
+                          onClick={() => setSelectedReport(rep)}
                         >
-                          Export PDF
+                          Legacy Report
                         </GlowButton>
                       ) : (
                         <GlowButton
                           variant="secondary"
                           onClick={() => navigate(`/investigations/${item.investigationId}`)}
                         >
-                          Resume Investigation
+                          Workspace
                         </GlowButton>
                       )}
                     </div>
@@ -224,6 +252,13 @@ export const Reports: React.FC = () => {
         <InvestigationReportModal
           report={selectedReport}
           onClose={() => setSelectedReport(null)}
+        />
+      )}
+
+      {integratedReportInvId && (
+        <IntegratedReportModal
+          investigationId={integratedReportInvId}
+          onClose={() => setIntegratedReportInvId(null)}
         />
       )}
     </div>

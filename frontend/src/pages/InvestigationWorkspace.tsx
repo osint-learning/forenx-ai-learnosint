@@ -4,6 +4,7 @@ import { GlassCard } from '../components/ui/GlassCard';
 import { GlowButton } from '../components/ui/GlowButton';
 import { Badge } from '../components/ui/Badge';
 import { InvestigationReportModal } from '../components/investigations/InvestigationReportModal';
+import { IntegratedReportModal } from '../components/investigations/IntegratedReportModal';
 import { ReconnaissanceResultsViewer } from '../components/investigations/ReconnaissanceResultsViewer';
 import { AttackSurfaceGraph } from '../components/investigation/AttackSurfaceGraph';
 import { InvestigationGraph } from '../components/investigation/InvestigationGraph';
@@ -128,6 +129,7 @@ export const InvestigationWorkspace: React.FC = () => {
 
   // Report modal state
   const [showReportModal, setShowReportModal] = useState<boolean>(false);
+  const [showIntegratedReportModal, setShowIntegratedReportModal] = useState<boolean>(false);
   const [isFinalizing, setIsFinalizing] = useState<boolean>(false);
 
   // --------------------------------------------------------------------------
@@ -783,6 +785,14 @@ export const InvestigationWorkspace: React.FC = () => {
               {modeFeedback}
             </span>
           )}
+          <GlowButton
+            variant="secondary"
+            icon={<FileText size={14} />}
+            onClick={() => setShowIntegratedReportModal(true)}
+            className="!px-3.5 !py-2 text-xs"
+          >
+            Integrated Report
+          </GlowButton>
           {investigation.report && (
             <GlowButton
               variant="secondary"
@@ -2807,6 +2817,15 @@ export const InvestigationWorkspace: React.FC = () => {
         <InvestigationReportModal
           report={investigation.report}
           onClose={() => setShowReportModal(false)}
+        />
+      )}
+
+      {showIntegratedReportModal && investigation?._id && (
+        <IntegratedReportModal
+          investigationId={investigation._id}
+          initialMode={experienceLevel}
+          onClose={() => setShowIntegratedReportModal(false)}
+          onNavigateTab={(tab) => setActiveTab(tab as any)}
         />
       )}
     </div>

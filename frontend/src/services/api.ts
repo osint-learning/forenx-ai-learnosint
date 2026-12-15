@@ -732,6 +732,48 @@ async resetLabProgress(
     return response.data?.data;
   },
 
+  async getIntegratedReport(id: string, mode: "beginner" | "analyst" = "beginner"): Promise<any> {
+    requireToken("Please login to load integrated report.");
+    const response = await apiClient.get(`/investigations/${encodeURIComponent(id)}/report/integrated`, {
+      params: { mode },
+    });
+    return response.data?.data;
+  },
+
+  async downloadIntegratedReportExport(
+    id: string,
+    format: "pdf" | "json",
+    mode: "beginner" | "analyst" = "beginner"
+  ): Promise<{ filename: string }> {
+    requireToken("Please login to download report.");
+    const response = await apiClient.get(`/investigations/${encodeURIComponent(id)}/report/export/${format}`, {
+      params: { mode },
+      responseType: "blob",
+      timeout: 45000,
+    });
+
+    const cd = String(response.headers?.["content-disposition"] || "");
+    const match = cd.match(/filename="?([^";\r\n]+)"?/i);
+    const rawName = match?.[1] || `forenx_investigation_${id.slice(-8)}_${mode}.${format}`;
+    const safeFilename = rawName.replace(/[/\\]/g, "_").replace(/\.\.+/g, "_").trim();
+
+    const blob = new Blob([response.data], {
+      type: format === "pdf" ? "application/pdf" : "application/json;charset=utf-8",
+    });
+    const url = window.URL.createObjectURL(blob);
+    try {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = safeFilename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } finally {
+      window.URL.revokeObjectURL(url);
+    }
+    return { filename: safeFilename };
+  },
+
   async getGuidancePath(id: string, mode?: "beginner" | "analyst"): Promise<any> {
     requireToken("Please login to fetch investigation path.");
     const qs = mode ? `?mode=${encodeURIComponent(mode)}` : "";
