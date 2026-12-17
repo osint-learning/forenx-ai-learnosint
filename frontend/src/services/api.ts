@@ -1110,6 +1110,18 @@ async resetLabProgress(
     return response.data?.data;
   },
 
+  async detectCryptoAlgorithms(
+    id: string
+  ): Promise<import("../types/quantumSecurity").CryptoDetectionResponse> {
+    requireToken("Please login to run cryptographic algorithm detection.");
+    const response = await apiClient.post(
+      `/intelligence/investigations/${encodeURIComponent(id)}/quantum-security/detect`,
+      {},
+      { timeout: 15000 }
+    );
+    return response.data?.data;
+  },
+
   async getCryptoAlgorithms(
     id: string,
     params: { family?: string; classification?: string; q?: string } = {}

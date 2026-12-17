@@ -34,6 +34,7 @@ const {
     refreshUnifiedIntelligenceEndpoint,
     getUnifiedIntelligenceStatusEndpoint,
     getCryptoInventoryEndpoint,
+    detectCryptoAlgorithmsEndpoint,
     getCryptoAlgorithmsEndpoint,
 } = require("../controllers/intelligenceFoundationController");
 
@@ -69,6 +70,7 @@ router.get("/investigations/:id/unified", protect, getUnifiedIntelligenceEndpoin
 router.post("/investigations/:id/unified/refresh", protect, refreshUnifiedIntelligenceEndpoint);
 router.get("/investigations/:id/unified/status", protect, getUnifiedIntelligenceStatusEndpoint);
 router.get("/investigations/:id/quantum-security/inventory", protect, getCryptoInventoryEndpoint);
+router.post("/investigations/:id/quantum-security/detect", protect, detectCryptoAlgorithmsEndpoint);
 router.get("/investigations/:id/quantum-security/algorithms", protect, getCryptoAlgorithmsEndpoint);
 
 module.exports = router;

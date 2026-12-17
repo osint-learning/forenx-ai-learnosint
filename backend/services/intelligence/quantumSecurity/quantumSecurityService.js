@@ -39,6 +39,13 @@ function getCryptographicInventory(investigation = {}, options = {}) {
         ? Math.round(numericConfidences.reduce((sum, s) => sum + s, 0) / numericConfidences.length)
         : null;
 
+    const byRole = {};
+    const bySource = {};
+    for (const obs of inventory.observations) {
+        byRole[obs.role] = (byRole[obs.role] || 0) + 1;
+        bySource[obs.source] = (bySource[obs.source] || 0) + 1;
+    }
+
     return {
         foundationVersion: QUANTUM_FOUNDATION_VERSION,
         investigationId: invId,
@@ -50,6 +57,14 @@ function getCryptographicInventory(investigation = {}, options = {}) {
         certificateMetadata: inventory.certificateMetadata,
         observations: inventory.observations,
         algorithmClassifications,
+        detectionSummary: {
+            totalObservations: inventory.observations.length,
+            byRole,
+            bySource,
+            ephemeralKexObserved: Boolean(inventory.detectionMetadata?.ephemeralKexObserved),
+            chainCertificatesInspected: Number(inventory.detectionMetadata?.chainCertificatesInspected || 0),
+        },
+        detectionMetadata: inventory.detectionMetadata,
         evidenceReferences,
         unknownParameters: inventory.unknownParameters,
         confidence: {
@@ -91,8 +106,33 @@ function getAlgorithmRegistryCatalog(filters = {}) {
     };
 }
 
+/**
+ * Categorized cryptographic algorithm detection summary built on top of
+ * the deterministic Phase 1/2 inventory (no duplicate scanning or AI fabrication).
+ */
+function detectInvestigationCryptographicAlgorithms(investigation = {}, options = {}) {
+    const inventory = getCryptographicInventory(investigation, options);
+    const obs = inventory.observations;
+
+    return {
+        ...inventory,
+        categorizedDetections: {
+            tlsProtocol: inventory.tlsVersion,
+            keyExchange: obs.filter((o) => o.role === "TLS Key Exchange"),
+            authentication: obs.filter((o) => o.role === "TLS Authentication"),
+            symmetricEncryption: obs.filter((o) => o.role === "TLS Symmetric"),
+            hashAndMac: obs.filter((o) => o.role === "TLS Hash" || o.role === "Certificate Signature Hash"),
+            certificatePublicKey: obs.filter((o) => o.role === "Certificate Public Key"),
+            certificateSignature: obs.filter((o) => o.role === "Certificate Signature"),
+            chainCertificates: obs.filter((o) => String(o.role || "").startsWith("Chain ")),
+            unknownAlgorithms: obs.filter((o) => !o.isKnownAlgorithm),
+        },
+    };
+}
+
 module.exports = {
     QUANTUM_FOUNDATION_VERSION,
     getCryptographicInventory,
+    detectInvestigationCryptographicAlgorithms,
     getAlgorithmRegistryCatalog,
 };

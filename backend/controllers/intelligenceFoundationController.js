@@ -59,6 +59,7 @@ const {
 } = require("../services/intelligence/unifiedIntelligenceService");
 const {
     getCryptographicInventory,
+    detectInvestigationCryptographicAlgorithms,
     getAlgorithmRegistryCatalog,
 } = require("../services/intelligence/quantumSecurity/quantumSecurityService");
 const {
@@ -797,6 +798,22 @@ const getCryptoInventoryEndpoint = asyncHandler(async (req, res) => {
     }
 });
 
+// @desc    Run deterministic cryptographic algorithm detection on persisted Recon evidence
+// @route   POST /api/intelligence/investigations/:id/quantum-security/detect
+// @access  Private
+const detectCryptoAlgorithmsEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const detected = detectInvestigationCryptographicAlgorithms(investigation);
+        res.json({ success: true, data: detected });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to detect cryptographic algorithms",
+        });
+    }
+});
+
 // @desc    Retrieve Quantum Security classical & post-quantum algorithm registry
 // @route   GET /api/intelligence/investigations/:id/quantum-security/algorithms
 // @access  Private
@@ -850,5 +867,6 @@ module.exports = {
     refreshUnifiedIntelligenceEndpoint,
     getUnifiedIntelligenceStatusEndpoint,
     getCryptoInventoryEndpoint,
+    detectCryptoAlgorithmsEndpoint,
     getCryptoAlgorithmsEndpoint,
 };

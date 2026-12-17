@@ -54,11 +54,32 @@ const getSSLInfo = async (rawDomain) => {
     }
 
     const domain = validated.domain;
+    const connectHost =
+        Array.isArray(validated.resolvedAddresses) && validated.resolvedAddresses.length > 0
+            ? validated.resolvedAddresses[0]
+            : domain;
+
+    function extractX509CryptoDetails(rawCert) {
+        if (!rawCert || typeof crypto.X509Certificate !== "function") {
+            return { signatureAlgorithm: null, publicKeyAlgorithm: null, keySize: null };
+        }
+        try {
+            const x509 = new crypto.X509Certificate(rawCert);
+            const keyDetails = x509.publicKey?.asymmetricKeyDetails || {};
+            return {
+                signatureAlgorithm: x509.signatureAlgorithm || null,
+                publicKeyAlgorithm: x509.publicKey?.asymmetricKeyType || null,
+                keySize: keyDetails.modulusLength || (keyDetails.namedCurve ? keyDetails.namedCurve : null),
+            };
+        } catch {
+            return { signatureAlgorithm: null, publicKeyAlgorithm: null, keySize: null };
+        }
+    }
 
     return new Promise((resolve) => {
         const socket = tls.connect(
             443,
-            domain,
+            connectHost,
             {
                 servername: domain,
                 rejectUnauthorized: false, // Inspected explicitly below via socket.authorized & checkServerIdentity
@@ -109,39 +130,31 @@ const getSSLInfo = async (rawDomain) => {
                                     JSON.stringify(cert.issuer) === JSON.stringify(cert.subject))
                         );
 
-                    // Collect chain summary with Leaf / Intermediate / Root roles
+                    // Collect chain summary with Leaf / Intermediate / Root roles and X.509 crypto details
                     const chain = [];
                     let cursor = cert;
                     const seenFingerprints = new Set();
-                    while (cursor && cursor.fingerprint256 && !seenFingerprints.has(cursor.fingerprint256)) {
+                    while (cursor && cursor.fingerprint256 && !seenFingerprints.has(cursor.fingerprint256) && chain.length < 10) {
                         seenFingerprints.add(cursor.fingerprint256);
                         const isSelfIssued =
                             cursor.issuer && cursor.subject && JSON.stringify(cursor.issuer) === JSON.stringify(cursor.subject);
                         const role = chain.length === 0 ? "Leaf" : isSelfIssued ? "Root" : "Intermediate";
+                        const chainCrypto = extractX509CryptoDetails(cursor.raw);
                         chain.push({
                             role,
                             subject: cursor.subject?.CN || cursor.subject?.O || "Unknown",
                             issuer: cursor.issuer?.O || cursor.issuer?.CN || "Unknown",
                             validTo: cursor.valid_to,
+                            fingerprint256: cursor.fingerprint256 || null,
+                            signatureAlgorithm: chainCrypto.signatureAlgorithm,
+                            publicKeyAlgorithm: chainCrypto.publicKeyAlgorithm,
+                            keySize: chainCrypto.keySize,
                         });
                         cursor = cursor.issuerCertificate && cursor.issuerCertificate !== cursor ? cursor.issuerCertificate : null;
                     }
 
-                    // Extract signature algorithm & public key details via crypto.X509Certificate
-                    let signatureAlgorithm = null;
-                    let publicKeyAlgorithm = null;
-                    let keySize = null;
-                    if (cert.raw && typeof crypto.X509Certificate === "function") {
-                        try {
-                            const x509 = new crypto.X509Certificate(cert.raw);
-                            signatureAlgorithm = x509.signatureAlgorithm || null;
-                            publicKeyAlgorithm = x509.publicKey?.asymmetricKeyType || null;
-                            const keyDetails = x509.publicKey?.asymmetricKeyDetails || {};
-                            keySize = keyDetails.modulusLength || (keyDetails.namedCurve ? keyDetails.namedCurve : null);
-                        } catch {
-                            // Ignore X509 parsing fallback
-                        }
-                    }
+                    // Extract signature algorithm & public key details via shared helper
+                    const { signatureAlgorithm, publicKeyAlgorithm, keySize } = extractX509CryptoDetails(cert.raw);
 
                     const expiryWarningLevel = expired
                         ? "Expired"
@@ -153,6 +166,21 @@ const getSSLInfo = async (rawDomain) => {
 
                     const protocol = typeof socket.getProtocol === "function" ? socket.getProtocol() : null;
                     const cipherInfo = typeof socket.getCipher === "function" ? socket.getCipher() : null;
+                    let ephemeralKeyInfo = null;
+                    if (typeof socket.getEphemeralKeyInfo === "function") {
+                        try {
+                            const eph = socket.getEphemeralKeyInfo();
+                            if (eph && (eph.type || eph.name || eph.size)) {
+                                ephemeralKeyInfo = {
+                                    type: eph.type || null,
+                                    name: eph.name || null,
+                                    size: Number.isFinite(Number(eph.size)) ? Number(eph.size) : null,
+                                };
+                            }
+                        } catch {
+                            // Ephemeral key info not available
+                        }
+                    }
 
                     const isSecure = chainAuthorized && hostnameMatch && !expired && !notYetValid && !selfSigned;
 
@@ -269,6 +297,7 @@ const getSSLInfo = async (rawDomain) => {
                         keySize,
                         protocol,
                         cipher: cipherInfo?.name || null,
+                        ephemeralKeyInfo,
                         chain,
                         chainIncomplete: !chainAuthorized && chain.length <= 1,
                         certificateTransparency,

@@ -1,10 +1,7 @@
-const {
-    TRUST_CLASSIFICATIONS,
-    normalizeTlsVersion,
-    parseCipherSuiteComponents,
-    normalizeSingleObservation,
-} = require("./cryptoNormalizerService");
+const { TRUST_CLASSIFICATIONS } = require("./cryptoNormalizerService");
 const { buildCryptoEvidenceRecords } = require("./cryptoEvidenceService");
+const { detectTlsAlgorithms } = require("./detectors/tlsAlgorithmDetector");
+const { detectCertificateAlgorithms } = require("./detectors/certificateAlgorithmDetector");
 
 const REMOTE_BLINDNESS_LIMITATIONS = [
     {
@@ -47,71 +44,24 @@ function buildCryptoInventory(investigation = {}, options = {}) {
             observations: [],
             unknownParameters: REMOTE_BLINDNESS_LIMITATIONS,
             duplicateObservationsExcluded: 0,
+            detectionMetadata: {
+                ephemeralKexObserved: false,
+                chainCertificatesInspected: 0,
+                negotiatedOnlyNotice: "No persisted TLS/X.509 observations available.",
+            },
             warnings: ["No persisted SSL/TLS reconnaissance observations are available for this investigation."],
         };
     }
 
-    const rawObservations = [];
-    const certRef = ssl.fingerprint256 ? `cert:${ssl.fingerprint256}` : `ssl:${target || "target"}`;
-    const tlsVersion = normalizeTlsVersion(ssl.protocol);
+    const tlsResult = detectTlsAlgorithms(ssl, { target, observedAt });
+    const certResult = detectCertificateAlgorithms(ssl, {
+        target,
+        observedAt,
+        tlsVersion: tlsResult.tlsVersion,
+        cipherSuite: tlsResult.cipherSuite,
+    });
 
-    // 1. Observed Public-Key Algorithm
-    if (ssl.publicKeyAlgorithm) {
-        rawObservations.push(
-            normalizeSingleObservation({
-                rawValue: ssl.publicKeyAlgorithm,
-                role: "Certificate Public Key",
-                keySize: ssl.keySize,
-                tlsVersion,
-                cipherSuite: ssl.cipher,
-                source: "SSL Certificate Analysis",
-                observedAt,
-                target,
-                trustClassification: TRUST_CLASSIFICATIONS.OBSERVED_FACT,
-                evidenceRef: certRef,
-            })
-        );
-    }
-
-    // 2. Observed Certificate Signature Algorithm
-    if (ssl.signatureAlgorithm) {
-        rawObservations.push(
-            normalizeSingleObservation({
-                rawValue: ssl.signatureAlgorithm,
-                role: "Certificate Signature",
-                keySize: ssl.keySize,
-                tlsVersion,
-                cipherSuite: ssl.cipher,
-                source: "SSL Certificate Analysis",
-                observedAt,
-                target,
-                trustClassification: TRUST_CLASSIFICATIONS.OBSERVED_FACT,
-                evidenceRef: certRef,
-            })
-        );
-    }
-
-    // 3. Deterministically Inferred Primitives from Negotiated TLS Cipher Suite
-    if (ssl.cipher) {
-        const components = parseCipherSuiteComponents(ssl.cipher);
-        for (const comp of components) {
-            rawObservations.push(
-                normalizeSingleObservation({
-                    rawValue: comp.alg,
-                    role: `TLS ${comp.role}`,
-                    keySize: comp.keySize,
-                    tlsVersion,
-                    cipherSuite: ssl.cipher,
-                    source: "SSL Certificate Analysis",
-                    observedAt,
-                    target,
-                    trustClassification: TRUST_CLASSIFICATIONS.DETERMINISTIC_INFERENCE,
-                    evidenceRef: `tls:${ssl.cipher}`,
-                })
-            );
-        }
-    }
-
+    const rawObservations = [...tlsResult.observations, ...certResult.observations];
     const { records, duplicateCount } = buildCryptoEvidenceRecords(inv, rawObservations, options);
 
     const certificateMetadata = {
@@ -122,23 +72,14 @@ function buildCryptoInventory(investigation = {}, options = {}) {
         fingerprint256: ssl.fingerprint256 || null,
         serialNumber: ssl.serialNumber || null,
         chainLength: Array.isArray(ssl.chain) ? ssl.chain.length : 0,
+        ephemeralKeyInfo: ssl.ephemeralKeyInfo || null,
     };
 
-    const unknownParameters = [...REMOTE_BLINDNESS_LIMITATIONS];
-    if (!ssl.keySize) {
-        unknownParameters.push({
-            scope: "Public-Key Size / Curve",
-            classification: TRUST_CLASSIFICATIONS.UNKNOWN,
-            reason: "Key size or named curve was not captured in persisted TLS metadata.",
-        });
-    }
-    if (tlsVersion === "TLSv1.3") {
-        unknownParameters.push({
-            scope: "TLS 1.3 Ephemeral Key Exchange Group",
-            classification: TRUST_CLASSIFICATIONS.UNKNOWN,
-            reason: "TLS 1.3 cipher suite names omit key exchange group (e.g. X25519 vs X25519MLKEM768) when ephemeral key info is not recorded.",
-        });
-    }
+    const unknownParameters = [
+        ...REMOTE_BLINDNESS_LIMITATIONS,
+        ...certResult.unknownParameters,
+        ...tlsResult.unknownParameters,
+    ];
 
     // Explicitly report PARTIAL when only remote TLS observations exist (never complete SUCCESS)
     const status = records.length > 0 ? "PARTIAL" : "NOT_AVAILABLE";
@@ -146,12 +87,17 @@ function buildCryptoInventory(investigation = {}, options = {}) {
     return {
         status,
         target,
-        tlsVersion,
-        cipherSuite: ssl.cipher || null,
+        tlsVersion: tlsResult.tlsVersion,
+        cipherSuite: tlsResult.cipherSuite,
         certificateMetadata,
         observations: records,
         unknownParameters,
         duplicateObservationsExcluded: duplicateCount,
+        detectionMetadata: {
+            ephemeralKexObserved: tlsResult.ephemeralKexObserved,
+            chainCertificatesInspected: certResult.chainCertificatesInspected,
+            negotiatedOnlyNotice: "Algorithms reflect the single negotiated TLS handshake and presented X.509 certificates, not all server-advertised capabilities.",
+        },
         warnings: [
             "Inventory covers persisted remote TLS/X.509 observations only; internal application, database, and KMS cryptography remain UNKNOWN.",
         ],

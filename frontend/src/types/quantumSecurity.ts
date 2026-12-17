@@ -52,10 +52,20 @@ export interface CryptoObservation {
     provenance: CryptoProvenance;
 }
 
+export interface CryptoDetectionResponse extends CryptoInventoryResponse {
+    categorizedDetections: CryptoCategorizedDetections;
+}
+
 export interface CryptoUnknownParameter {
     scope: string;
     classification: CryptoTrustClassification;
     reason: string;
+}
+
+export interface CryptoEphemeralKeyInfo {
+    type: string | null;
+    name: string | null;
+    size: number | null;
 }
 
 export interface CryptoCertificateMetadata {
@@ -66,6 +76,33 @@ export interface CryptoCertificateMetadata {
     fingerprint256: string | null;
     serialNumber: string | null;
     chainLength: number;
+    ephemeralKeyInfo?: CryptoEphemeralKeyInfo | null;
+}
+
+export interface CryptoDetectionSummary {
+    totalObservations: number;
+    byRole: Record<string, number>;
+    bySource: Record<string, number>;
+    ephemeralKexObserved: boolean;
+    chainCertificatesInspected: number;
+}
+
+export interface CryptoDetectionMetadata {
+    ephemeralKexObserved: boolean;
+    chainCertificatesInspected: number;
+    negotiatedOnlyNotice: string;
+}
+
+export interface CryptoCategorizedDetections {
+    tlsProtocol: string | null;
+    keyExchange: CryptoObservation[];
+    authentication: CryptoObservation[];
+    symmetricEncryption: CryptoObservation[];
+    hashAndMac: CryptoObservation[];
+    certificatePublicKey: CryptoObservation[];
+    certificateSignature: CryptoObservation[];
+    chainCertificates: CryptoObservation[];
+    unknownAlgorithms: CryptoObservation[];
 }
 
 export interface CryptoInventoryResponse {
@@ -84,6 +121,8 @@ export interface CryptoInventoryResponse {
         unknownCount: number;
         trustBreakdown: Record<CryptoTrustClassification, number>;
     };
+    detectionSummary?: CryptoDetectionSummary;
+    detectionMetadata?: CryptoDetectionMetadata;
     evidenceReferences: string[];
     unknownParameters: CryptoUnknownParameter[];
     confidence: {
@@ -99,6 +138,10 @@ export interface CryptoInventoryResponse {
         duplicateObservationsExcluded: number;
     };
     provenance: CryptoProvenance;
+}
+
+export interface CryptoDetectionResponse extends CryptoInventoryResponse {
+    categorizedDetections: CryptoCategorizedDetections;
 }
 
 export interface CryptoAlgorithmRegistryEntry {
