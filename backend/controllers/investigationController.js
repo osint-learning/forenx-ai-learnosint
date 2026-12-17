@@ -1249,8 +1249,9 @@ const finalizeInvestigation = asyncHandler(async (req, res) => {
     });
 });
 
-const { buildIntegratedReport, VALID_REPORT_MODES } = require("../services/investigation/integratedReportService");
+const { buildIntegratedReportWithUnifiedIntelligence, VALID_REPORT_MODES } = require("../services/investigation/integratedReportService");
 const { buildJsonExportPayload, generatePdfBuffer } = require("../services/investigation/reportExportService");
+const { buildUnifiedIntelligenceReport } = require("../services/intelligence/unifiedIntelligenceService");
 
 // @desc    Get complete professional report
 // @route   GET /api/investigations/:id/report
@@ -1294,7 +1295,7 @@ const getIntegratedReportEndpoint = asyncHandler(async (req, res) => {
     }
 
     const effectiveMode = rawMode || (investigation.experienceLevel === "analyst" ? "analyst" : "beginner");
-    const report = buildIntegratedReport(investigation, { mode: effectiveMode });
+    const report = await buildIntegratedReportWithUnifiedIntelligence(investigation, { mode: effectiveMode });
 
     res.json({
         success: true,
@@ -1321,7 +1322,13 @@ const exportReportJsonEndpoint = asyncHandler(async (req, res) => {
     }
 
     const effectiveMode = rawMode || (investigation.experienceLevel === "analyst" ? "analyst" : "beginner");
-    const exported = buildJsonExportPayload(investigation, { mode: effectiveMode });
+    let unifiedIntelligence = null;
+    try {
+        unifiedIntelligence = await buildUnifiedIntelligenceReport(investigation, { useAi: false });
+    } catch {
+        unifiedIntelligence = null;
+    }
+    const exported = buildJsonExportPayload(investigation, { mode: effectiveMode, unifiedIntelligence });
 
     res.setHeader("Content-Type", exported.contentType);
     res.setHeader("Content-Disposition", `attachment; filename="${exported.filename}"`);
@@ -1348,7 +1355,13 @@ const exportReportPdfEndpoint = asyncHandler(async (req, res) => {
 
     try {
         const effectiveMode = rawMode || (investigation.experienceLevel === "analyst" ? "analyst" : "beginner");
-        const exported = await generatePdfBuffer(investigation, { mode: effectiveMode });
+        let unifiedIntelligence = null;
+        try {
+            unifiedIntelligence = await buildUnifiedIntelligenceReport(investigation, { useAi: false });
+        } catch {
+            unifiedIntelligence = null;
+        }
+        const exported = await generatePdfBuffer(investigation, { mode: effectiveMode, unifiedIntelligence });
 
         if (req.aborted) return;
         res.setHeader("Content-Type", exported.contentType);

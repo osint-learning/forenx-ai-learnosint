@@ -54,6 +54,10 @@ const {
     getClusterHistory,
 } = require("../services/intelligence/clustering/entityClusteringService");
 const {
+    buildUnifiedIntelligenceReport,
+    getUnifiedIntelligenceStatus,
+} = require("../services/intelligence/unifiedIntelligenceService");
+const {
     evaluateSecondOpinion,
     reviewSecondOpinion,
 } = require("../services/intelligence/secondOpinion/secondOpinionService");
@@ -718,6 +722,61 @@ const getEntityClusterHistoryEndpoint = asyncHandler(async (req, res) => {
     }
 });
 
+// @desc    Retrieve unified intelligence orchestration report (deterministic by default)
+// @route   GET /api/intelligence/investigations/:id/unified
+// @access  Private
+const getUnifiedIntelligenceEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const report = await buildUnifiedIntelligenceReport(investigation, {
+            useAi: req.query.useAi === "true",
+        });
+        res.json({ success: true, data: report });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to retrieve unified intelligence",
+        });
+    }
+});
+
+// @desc    Explicitly refresh unified intelligence orchestration
+// @route   POST /api/intelligence/investigations/:id/unified/refresh
+// @access  Private
+const refreshUnifiedIntelligenceEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const body = req.body || {};
+        const report = await buildUnifiedIntelligenceReport(investigation, {
+            useAi: Boolean(body.useAi),
+            forceRefresh: true,
+            skipCache: true,
+        });
+        res.json({ success: true, data: report });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to refresh unified intelligence",
+        });
+    }
+});
+
+// @desc    Retrieve lightweight unified intelligence status and review namespace counts
+// @route   GET /api/intelligence/investigations/:id/unified/status
+// @access  Private
+const getUnifiedIntelligenceStatusEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const status = await getUnifiedIntelligenceStatus(investigation);
+        res.json({ success: true, data: status });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to retrieve unified intelligence status",
+        });
+    }
+});
+
 module.exports = {
     getAiStatusEndpoint,
     getUserIntelligenceOverviewEndpoint,
@@ -747,4 +806,7 @@ module.exports = {
     getEntityClusterEventsEndpoint,
     reviewEntityClusterEndpoint,
     getEntityClusterHistoryEndpoint,
+    getUnifiedIntelligenceEndpoint,
+    refreshUnifiedIntelligenceEndpoint,
+    getUnifiedIntelligenceStatusEndpoint,
 };

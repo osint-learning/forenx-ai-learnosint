@@ -30,6 +30,9 @@ const {
     getEntityClusterEventsEndpoint,
     reviewEntityClusterEndpoint,
     getEntityClusterHistoryEndpoint,
+    getUnifiedIntelligenceEndpoint,
+    refreshUnifiedIntelligenceEndpoint,
+    getUnifiedIntelligenceStatusEndpoint,
 } = require("../controllers/intelligenceFoundationController");
 
 router.get("/ai/status", protect, getAiStatusEndpoint);
@@ -60,5 +63,8 @@ router.get("/investigations/:id/entity-clusters/:clusterId", protect, getEntityC
 router.get("/investigations/:id/entity-clusters/:clusterId/events", protect, getEntityClusterEventsEndpoint);
 router.post("/investigations/:id/entity-clusters/:clusterId/review", protect, reviewEntityClusterEndpoint);
 router.get("/investigations/:id/entity-clusters/:clusterId/history", protect, getEntityClusterHistoryEndpoint);
+router.get("/investigations/:id/unified", protect, getUnifiedIntelligenceEndpoint);
+router.post("/investigations/:id/unified/refresh", protect, refreshUnifiedIntelligenceEndpoint);
+router.get("/investigations/:id/unified/status", protect, getUnifiedIntelligenceStatusEndpoint);
 
 module.exports = router;

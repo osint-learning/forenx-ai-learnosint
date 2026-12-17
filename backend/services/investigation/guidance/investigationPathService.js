@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const { askOllama } = require("../../ai/ollamaService");
 const { aiCache } = require("../../ai/aiCache");
+const { buildUnifiedIntelligenceReport } = require("../../intelligence/unifiedIntelligenceService");
 
 const PRIORITY_RANK = { Critical: 4, High: 3, Medium: 2, Low: 1 };
 const VALID_MANUAL_STATUSES = new Set(["pending", "completed", "skipped"]);
@@ -977,7 +978,7 @@ function validateAiNextStepRecommendation(rawText, evidenceBlob = "") {
     return result;
 }
 
-function buildDeterministicNextStepRecommendation(investigation = {}, { mode = "beginner", snap, steps, bottlenecks, alternativePaths }) {
+function buildDeterministicNextStepRecommendation(investigation = {}, { mode = "beginner", snap, steps, bottlenecks, alternativePaths, unifiedIntelligence = null }) {
     const isAnalyst = mode === "analyst";
     const pendingSteps = (steps || []).filter((s) => s.status === "pending");
     const blockedSteps = (steps || []).filter((s) => s.status === "blocked");
@@ -1118,6 +1119,59 @@ function buildDeterministicNextStepRecommendation(investigation = {}, { mode = "
         ? "Recommendation confidence reflects workflow signal strength, NOT finding exploitability. Tools are never auto-executed; confirm scope/authorization before any active probing."
         : "This suggestion helps guide your next step—it is not a confirmed security finding, and no tools are run automatically without you.";
 
+    // Enrich deterministically with Unified Intelligence cross-module context when available
+    let unifiedEvidenceContext = null;
+    if (unifiedIntelligence && typeof unifiedIntelligence === "object") {
+        const xref = unifiedIntelligence.findingCrossReferenceIndex || {};
+        const xrefEntries = Object.values(xref);
+        const contradictedFindings = xrefEntries
+            .filter((e) => (e.contradictoryEvidence?.length || 0) > 0 || e.secondOpinion?.verdict === "Contradicted")
+            .map((e) => ({ findingId: e.findingId, title: e.title }));
+        const mitreTechniques = Array.from(
+            new Set(xrefEntries.flatMap((e) => (e.mitreTechniques || []).map((m) => m.techniqueId)).filter(Boolean))
+        ).slice(0, 12);
+        const contributingModules = Object.entries(unifiedIntelligence.moduleExecution || {})
+            .filter(([, m]) => m?.status === "SUCCESS")
+            .map(([k]) => k);
+        const clusterSummary = unifiedIntelligence.summaries?.entityClustering || null;
+
+        if (contradictedFindings.length > 0) {
+            supportingContext.push(
+                isAnalyst
+                    ? `Unified Second-Opinion flagged ${contradictedFindings.length} finding(s) with contradictory evidence requiring verification.`
+                    : `${contradictedFindings.length} finding(s) have conflicting evidence that should be double-checked.`
+            );
+        }
+        if (mitreTechniques.length > 0) {
+            supportingContext.push(
+                isAnalyst
+                    ? `MITRE ATT&CK v20.1 mapped ${mitreTechniques.length} candidate technique(s): ${mitreTechniques.slice(0, 5).join(", ")}.`
+                    : `Identified ${mitreTechniques.length} related MITRE ATT&CK technique reference(s) to review.`
+            );
+        }
+        if (clusterSummary && clusterSummary.totalClusters > 0) {
+            supportingContext.push(
+                isAnalyst
+                    ? `Entity Clustering grouped ${clusterSummary.totalEntities} entities into ${clusterSummary.totalClusters} cluster(s) and ${clusterSummary.totalEventClusters} event window(s).`
+                    : `Grouped ${clusterSummary.totalEntities} discovered items into ${clusterSummary.totalClusters} related cluster(s).`
+            );
+        }
+
+        unifiedEvidenceContext = {
+            overallStatus: unifiedIntelligence.overallStatus,
+            contributingModules,
+            contradictedFindings,
+            mitreTechniques,
+            clusterSummary,
+            crossReferencedFindingsCount: xrefEntries.length,
+            missingEvidence: xrefEntries
+                .filter((e) => (e.supportingEvidence?.length || 0) === 0)
+                .map((e) => e.findingId)
+                .slice(0, 10),
+            recommendationBasis: "deterministic",
+        };
+    }
+
     return {
         recommendedNextAction,
         reason,
@@ -1129,6 +1183,7 @@ function buildDeterministicNextStepRecommendation(investigation = {}, { mode = "
         confidence,
         alternativeActions: mappedAlternatives,
         limitations,
+        unifiedEvidenceContext,
         guidanceSource: "deterministic",
         mode: isAnalyst ? "analyst" : "beginner",
         aiModel: null,
@@ -1166,12 +1221,22 @@ async function generateNextStepRecommendations(investigation = {}, options = {})
         alternativePaths = buildAlternativePaths(steps, snap);
     }
 
+    let unifiedIntelligence = options.unifiedIntelligence || null;
+    if (!unifiedIntelligence && options.includeUnifiedIntelligence !== false) {
+        try {
+            unifiedIntelligence = await buildUnifiedIntelligenceReport(investigation, { useAi: false });
+        } catch {
+            unifiedIntelligence = null;
+        }
+    }
+
     const base = buildDeterministicNextStepRecommendation(investigation, {
         mode,
         snap,
         steps,
         bottlenecks,
         alternativePaths,
+        unifiedIntelligence,
     });
 
     if (!useAi) {

@@ -1063,6 +1063,42 @@ async resetLabProgress(
     return response.data?.data;
   },
 
+  async getUnifiedIntelligence(
+    id: string,
+    params: { useAi?: boolean } = {}
+  ): Promise<import("../types/unifiedIntelligence").UnifiedIntelligenceReport> {
+    requireToken("Please login to load unified intelligence.");
+    const response = await apiClient.get(
+      `/intelligence/investigations/${encodeURIComponent(id)}/unified`,
+      { params, timeout: params.useAi ? 60000 : 25000 }
+    );
+    return response.data?.data;
+  },
+
+  async refreshUnifiedIntelligence(
+    id: string,
+    payload: { useAi?: boolean } = {}
+  ): Promise<import("../types/unifiedIntelligence").UnifiedIntelligenceReport> {
+    requireToken("Please login to refresh unified intelligence.");
+    const response = await apiClient.post(
+      `/intelligence/investigations/${encodeURIComponent(id)}/unified/refresh`,
+      payload,
+      { timeout: payload.useAi ? 60000 : 30000 }
+    );
+    return response.data?.data;
+  },
+
+  async getUnifiedIntelligenceStatus(
+    id: string
+  ): Promise<import("../types/unifiedIntelligence").UnifiedIntelligenceStatusResponse> {
+    requireToken("Please login to check unified intelligence status.");
+    const response = await apiClient.get(
+      `/intelligence/investigations/${encodeURIComponent(id)}/unified/status`,
+      { timeout: 15000 }
+    );
+    return response.data?.data;
+  },
+
   async getGuidancePath(id: string, mode?: "beginner" | "analyst"): Promise<any> {
     requireToken("Please login to fetch investigation path.");
     const qs = mode ? `?mode=${encodeURIComponent(mode)}` : "";

@@ -49,6 +49,119 @@ function classifyAvailability(persistedValue, itemsArray = null) {
     return "Available";
 }
 
+const { buildUnifiedIntelligenceReport } = require("../intelligence/unifiedIntelligenceService");
+
+function buildUnifiedReportSection(unified = null) {
+    if (!unified || typeof unified !== "object") {
+        return {
+            availability: "Unavailable",
+            overallStatus: "NOT_AVAILABLE",
+            generatedAt: null,
+            moduleExecution: {},
+            multiToolCorrelation: null,
+            mitreAttack: null,
+            semanticSearch: { availability: "Unavailable", note: "Semantic search relevance is distinct from evidence confidence." },
+            secondOpinionValidation: null,
+            entityAndEventClustering: null,
+            crossModuleFindingReferences: {},
+            provenanceAndLimitations: [
+                "Unified intelligence orchestration was not executed for this synchronous report call.",
+            ],
+        };
+    }
+
+    const mtc = unified.modules?.multiToolCorrelation;
+    const mitre = unified.modules?.mitreMapping;
+    const sem = unified.modules?.semanticSearch;
+    const so = unified.modules?.secondOpinion;
+    const clu = unified.modules?.entityClustering;
+
+    return redactSecretsDeep({
+        availability: unified.overallStatus === "SUCCESS" ? "Available" : unified.overallStatus === "PARTIAL" ? "Partial" : "Unavailable",
+        overallStatus: unified.overallStatus,
+        generatedAt: unified.generatedAt,
+        executionDurationMs: unified.executionDurationMs,
+        moduleExecution: unified.moduleExecution,
+        multiToolCorrelation: mtc
+            ? {
+                  summary: mtc.summary,
+                  correlations: (mtc.correlations || []).slice(0, 20).map((c) => ({
+                      correlationId: c.correlationId,
+                      correlationType: c.correlationType,
+                      deterministicScore: c.deterministicScore,
+                      evidenceConfidence: c.evidenceConfidence,
+                      aiSemanticSimilarity: c.aiSemanticSimilarity,
+                      analystReviewStatus: c.analystReviewStatus,
+                      sharedIndicators: (c.sharedIndicators || []).slice(0, 6),
+                  })),
+              }
+            : null,
+        mitreAttack: mitre
+            ? {
+                  summary: mitre.summary,
+                  mappings: (mitre.mappings || []).slice(0, 20).map((m) => ({
+                      mappingId: m.mappingId,
+                      techniqueId: m.techniqueId,
+                      techniqueName: m.techniqueName,
+                      tacticName: m.tacticName,
+                      validationStatus: m.validationStatus,
+                      analystValidationStatus: m.analystValidationStatus,
+                      mappingConfidenceScore: m.confidence?.mappingConfidenceScore ?? null,
+                      supportingEvidenceIds: (m.supportingEvidenceIds || []).slice(0, 6),
+                  })),
+              }
+            : null,
+        semanticSearch: sem
+            ? {
+                  availability: sem.available ? "Available" : "Unavailable",
+                  status: sem.status || null,
+                  indexedSample: (sem.records || []).slice(0, 10),
+                  note: "Semantic search relevance is supplementary and distinct from verified evidence confidence.",
+              }
+            : {
+                  availability: "Unavailable",
+                  note: "Semantic index unavailable; no fabricated search history is included.",
+              },
+        secondOpinionValidation: so
+            ? {
+                  summary: so.summary,
+                  assessments: (so.assessments || []).slice(0, 20).map((a) => ({
+                      validationId: a.validationId,
+                      findingId: a.findingId,
+                      findingTitle: a.findingTitle,
+                      verdict: a.verdict,
+                      originalConfidence: a.confidenceAnalysis?.originalConfidence ?? null,
+                      proposedConfidence: a.confidenceAnalysis?.proposedSecondOpinionConfidence ?? null,
+                      analystReviewStatus: a.analystReviewStatus,
+                      contradictoryEvidenceCount: a.xaiExplanation?.contradictoryEvidence?.length || 0,
+                      unsupportedClaims: (a.xaiExplanation?.unsupportedClaims || []).slice(0, 5),
+                  })),
+              }
+            : null,
+        entityAndEventClustering: clu
+            ? {
+                  summary: clu.summary,
+                  clusters: (clu.clusters || []).slice(0, 15).map((c) => ({
+                      clusterId: c.clusterId,
+                      neutralLabel: c.neutralLabel,
+                      entityCount: c.entityCount,
+                      relationshipCount: c.relationshipCount,
+                      confidenceScore: c.confidence?.score ?? null,
+                      reviewStatus: c.reviewStatus,
+                  })),
+                  eventClustersCount: clu.eventClustering?.eventClusters?.length || 0,
+                  unscheduledEventCount: clu.eventClustering?.unscheduledEventCount || 0,
+              }
+            : null,
+        crossModuleFindingReferences: unified.findingCrossReferenceIndex || {},
+        provenanceAndLimitations: [
+            ...(unified.warnings || []),
+            "Original finding confidence, risk scores, MITRE confidence, Second-Opinion proposed confidence, and cluster confidence are preserved independently.",
+            "AI hypotheses are strictly separated from observed facts and deterministic inferences.",
+        ],
+    });
+}
+
 function buildIntegratedReport(investigation = {}, options = {}) {
     const requestedMode = typeof options.mode === "string" ? options.mode.trim().toLowerCase() : "beginner";
     if (!VALID_REPORT_MODES.has(requestedMode)) {
@@ -412,6 +525,7 @@ function buildIntegratedReport(investigation = {}, options = {}) {
         guidanceAndProgress: investigationGuidanceAndProgress,
         limitationsAndCompleteness,
         factClassification,
+        unifiedIntelligence: buildUnifiedReportSection(options.unifiedIntelligence || null),
     };
 
     reportPayload.deterministicHash = crypto
@@ -423,8 +537,22 @@ function buildIntegratedReport(investigation = {}, options = {}) {
     return reportPayload;
 }
 
+async function buildIntegratedReportWithUnifiedIntelligence(investigation = {}, options = {}) {
+    let unified = options.unifiedIntelligence || null;
+    if (!unified) {
+        try {
+            unified = await buildUnifiedIntelligenceReport(investigation, { useAi: false });
+        } catch {
+            unified = null;
+        }
+    }
+    return buildIntegratedReport(investigation, { ...options, unifiedIntelligence: unified });
+}
+
 module.exports = {
     buildIntegratedReport,
+    buildIntegratedReportWithUnifiedIntelligence,
+    buildUnifiedReportSection,
     redactSecretsDeep,
     VALID_REPORT_MODES,
 };

@@ -1,8 +1,9 @@
 const mongoose = require("mongoose");
 const Investigation = require("../../models/Investigation");
+const { buildUnifiedIntelligenceReport } = require("../intelligence/unifiedIntelligenceService");
 
 const DASHBOARD_PROJECTION =
-    "_id user target domain status progress investigationState createdAt updatedAt osintCorrelation.entities osintCorrelation.relationships generatedFindings customRiskAssessment attackSurfaceMap";
+    "_id user target domain status progress investigationState createdAt updatedAt osintCorrelation.entities osintCorrelation.relationships generatedFindings customRiskAssessment attackSurfaceMap relationshipReviews reconData";
 
 const SEVERITY_RANK = {
     Critical: 5,
@@ -275,6 +276,58 @@ async function getUnifiedDashboardOverview(userId, options = {}) {
             ? Math.round((assessedScores.reduce((s, v) => s + v, 0) / assessedScores.length) * 10) / 10
             : null;
 
+    let unifiedIntelligence = null;
+    if (options.investigationId && docs.length === 1) {
+        try {
+            const unified = await buildUnifiedIntelligenceReport(docs[0], { useAi: false });
+            const availableModuleCount = Object.values(unified.moduleExecution || {}).filter((m) => m?.status === "SUCCESS").length;
+            unifiedIntelligence = {
+                scope: "investigation",
+                overallStatus: unified.overallStatus,
+                generatedAt: unified.generatedAt,
+                availableModuleCount,
+                totalModules: 5,
+                correlatedFindingCount: unified.summaries?.multiToolCorrelation?.totalCorrelations ?? 0,
+                mitreMappingCount: unified.summaries?.mitreMapping?.totalMappings ?? 0,
+                secondOpinionChallengedCount:
+                    (unified.summaries?.secondOpinion?.contradictedCount ?? 0) +
+                    (unified.summaries?.secondOpinion?.partiallySupportedCount ?? 0),
+                entityClusterCount: unified.summaries?.entityClustering?.totalClusters ?? 0,
+                eventClusterCount: unified.summaries?.entityClustering?.totalEventClusters ?? 0,
+                crossModuleFindingReferenceCount: Object.keys(unified.findingCrossReferenceIndex || {}).length,
+                contradictionsCount: unified.summaries?.sharedContradictionsCount ?? 0,
+                incompleteIntelligenceWarnings: unified.warnings || [],
+            };
+        } catch {
+            unifiedIntelligence = {
+                scope: "investigation",
+                overallStatus: "NOT_AVAILABLE",
+                availableModuleCount: 0,
+                totalModules: 5,
+                incompleteIntelligenceWarnings: ["Unified intelligence summary unavailable for this investigation."],
+            };
+        }
+    } else {
+        const reviewKeys = docs.flatMap((d) =>
+            d.relationshipReviews && typeof d.relationshipReviews === "object" ? Object.keys(d.relationshipReviews) : []
+        );
+        unifiedIntelligence = {
+            scope: "global",
+            overallStatus: docs.length > 0 ? "SUMMARY_ONLY" : "NOT_AVAILABLE",
+            availableModuleCount: 5,
+            totalModules: 5,
+            persistedReviewCounts: {
+                multiToolCorrelation: reviewKeys.filter((k) => k.startsWith("mtc:")).length,
+                mitreMapping: reviewKeys.filter((k) => k.startsWith("mitre:")).length,
+                secondOpinion: reviewKeys.filter((k) => k.startsWith("secondopinion:")).length,
+                entityCluster: reviewKeys.filter((k) => k.startsWith("cluster:")).length,
+            },
+            correlatedFindingCount: findingStats.totalFindings,
+            incompleteIntelligenceWarnings:
+                docs.length === 0 ? ["No investigations found for user."] : [],
+        };
+    }
+
     return {
         scope: options.investigationId ? "investigation" : "global",
         investigationId: options.investigationId || null,
@@ -315,6 +368,7 @@ async function getUnifiedDashboardOverview(userId, options = {}) {
             withoutAttackSurface,
         },
         investigations: investigationSummaries,
+        unifiedIntelligence,
     };
 }
 

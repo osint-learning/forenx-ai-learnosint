@@ -26,7 +26,10 @@ function buildJsonExportPayload(investigation = {}, options = {}) {
         throw err;
     }
 
-    const report = buildIntegratedReport(investigation, { mode: requestedMode });
+    const report = buildIntegratedReport(investigation, {
+        mode: requestedMode,
+        unifiedIntelligence: options.unifiedIntelligence || null,
+    });
     const filename = buildSafeExportFilename(report.overview?.target, requestedMode, "json");
 
     return {
@@ -102,7 +105,10 @@ function generatePdfBuffer(investigation = {}, options = {}) {
         throw err;
     }
 
-    const report = buildIntegratedReport(investigation, { mode: requestedMode });
+    const report = buildIntegratedReport(investigation, {
+        mode: requestedMode,
+        unifiedIntelligence: options.unifiedIntelligence || null,
+    });
     const filename = buildSafeExportFilename(report.overview?.target, requestedMode, "pdf");
     const isAnalyst = requestedMode === "analyst";
 
@@ -377,6 +383,25 @@ function generatePdfBuffer(investigation = {}, options = {}) {
                 drawKeyValue(doc, "Beginner Glossary", "Key OSINT terms explained in plain language:");
                 for (const [term, def] of Object.entries(report.limitationsAndCompleteness.beginnerGlossary).slice(0, 12)) {
                     drawKeyValue(doc, `  ${term.toUpperCase()}`, def?.definition || String(def));
+                }
+            }
+
+            // L. Unified Advanced Intelligence
+            if (report.unifiedIntelligence && report.unifiedIntelligence.overallStatus !== "NOT_AVAILABLE") {
+                const ui = report.unifiedIntelligence;
+                drawSectionHeading(doc, "L", "Unified Advanced Intelligence");
+                drawKeyValue(doc, "Orchestration Status", `${ui.overallStatus} (${ui.availability})`);
+                if (ui.multiToolCorrelation?.summary) {
+                    drawKeyValue(doc, "Multi-Tool Correlations", `${ui.multiToolCorrelation.summary.totalCorrelations ?? 0} correlation(s)`);
+                }
+                if (ui.mitreAttack?.summary) {
+                    drawKeyValue(doc, "MITRE ATT&CK Mappings", `${ui.mitreAttack.summary.totalMappings ?? 0} technique mapping(s)`);
+                }
+                if (ui.secondOpinionValidation?.summary) {
+                    drawKeyValue(doc, "Second-Opinion Validation", `${ui.secondOpinionValidation.summary.totalEvaluated ?? 0} evaluated, ${ui.secondOpinionValidation.summary.contradictedCount ?? 0} contradicted`);
+                }
+                if (ui.entityAndEventClustering?.summary) {
+                    drawKeyValue(doc, "Entity & Event Clusters", `${ui.entityAndEventClustering.summary.totalClusters ?? 0} entity cluster(s), ${ui.entityAndEventClustering.eventClustersCount ?? 0} event group(s)`);
                 }
             }
 
