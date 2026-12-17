@@ -234,3 +234,136 @@ export interface MultiToolCorrelationReport {
   };
   generatedAt: string;
 }
+
+export type MitreReviewAction = "Accepted" | "Rejected" | "Investigate" | "Disputed";
+
+export interface MitreKnowledgeBaseMetadata {
+  bundleId?: string | null;
+  domain: string;
+  source: string;
+  sourceUrl: string;
+  version: string;
+  specVersion: string;
+  datasetScope: string;
+  isPartialSubset: boolean;
+  retrievedAt: string | null;
+  importedAt: string;
+  totalStixObjects?: number;
+  tacticsCount: number;
+  techniquesCount: number;
+  parentTechniquesCount?: number;
+  subTechniquesCount?: number;
+  revokedCount?: number;
+  deprecatedCount?: number;
+  relationshipsCount?: number;
+}
+
+export interface MitreMappingConfidence {
+  evidenceSupportScore: number;
+  behaviouralRelevanceScore: number;
+  mappingConfidenceScore: number;
+  mappingConfidenceLabel: string;
+  aiSuggestionConfidence: number | null;
+  analystValidationStatus: string;
+  breakdown: {
+    evidenceWeight: number;
+    behaviouralWeight: number;
+    conflictPenalty: number;
+    formula: string;
+  };
+}
+
+export interface MitreMappingItem {
+  mappingId: string;
+  investigationId: string | null;
+  techniqueId: string;
+  techniqueName: string;
+  techniqueUrl: string;
+  techniqueDescription: string;
+  isSubtechnique: boolean;
+  parentTechniqueId: string | null;
+  subTechniques: Array<{ techniqueId: string; name: string; url: string }>;
+  tacticId: string;
+  tacticName: string;
+  tactics: Array<{ tacticId: string; name: string; shortname: string }>;
+  dataSources: string[];
+  behaviourCategory: string;
+  sourceType: "deterministic" | "ai_assisted" | "hybrid";
+  adversaryActivityConfirmed: boolean;
+  supportingFindings: Array<{
+    recordId: string;
+    findingId: string;
+    recordType: string;
+    title: string;
+    severity: string | null;
+    confidence: number | null;
+    sourceModule: string;
+  }>;
+  supportingEvidenceIds: string[];
+  observedBehaviour: string;
+  inferredBehaviour: string;
+  prerequisites: string[];
+  missingEvidence: string[];
+  contradictions: Array<{
+    contradictionId?: string;
+    attribute: string;
+    explanation: string;
+  }>;
+  validationStatus: string;
+  validationReasons: string[];
+  confidence: MitreMappingConfidence;
+  analystReviewStatus: string;
+  reviewAuditTrail: Array<{
+    action: string;
+    status: string;
+    note: string;
+    reviewedBy: string;
+    reviewedAt: string;
+  }>;
+  explanation: {
+    whySuggested: string;
+    supportingFindings: Array<{ id: string; title: string }>;
+    supportingEvidenceIds: string[];
+    directlyObserved: string;
+    inferredBehaviour: string;
+    missingEvidence: string[];
+    contradictoryEvidence: string[];
+    confidenceLimitations: string[];
+    additionalEvidenceToValidate: string[];
+    aiGenerated: boolean;
+  };
+}
+
+export interface MitreMappingReport {
+  investigationId: string | null;
+  target: string | null;
+  knowledgeBase: MitreKnowledgeBaseMetadata;
+  summary: {
+    totalMappings: number;
+    filteredCount: number;
+    supportedCount: number;
+    inferredCount: number;
+    contradictedCount: number;
+    inconclusiveCount: number;
+    acceptedCount: number;
+    rejectedCount: number;
+    pendingReviewCount: number;
+    unmappedFindingsCount: number;
+    rejectedAiSuggestionsCount: number;
+  };
+  tacticSummary: Array<{
+    tacticId: string;
+    name: string;
+    totalMappings: number;
+    supportedCount: number;
+    acceptedCount: number;
+  }>;
+  mappings: MitreMappingItem[];
+  unmappedFindings: Array<{ recordId: string; title: string; reason: string }>;
+  aiExecution?: {
+    provider?: string;
+    status?: string;
+    fallbackUsed?: boolean;
+  };
+  generatedAt: string;
+}

@@ -10,6 +10,7 @@ import { AttackSurfaceGraph } from '../components/investigation/AttackSurfaceGra
 import { InvestigationGraph } from '../components/investigation/InvestigationGraph';
 import { InvestigationRelationships } from '../components/investigation/InvestigationRelationships';
 import { MultiToolCorrelationPanel } from '../components/investigation/MultiToolCorrelationPanel';
+import { MitreAttackPanel } from '../components/investigation/MitreAttackPanel';
 import { InvestigationTimeline } from '../components/investigation/InvestigationTimeline';
 import { InvestigationPathPanel } from '../components/investigation/InvestigationPathPanel';
 import { BeginnerModeBanner } from '../components/investigation/BeginnerModeBanner';
@@ -47,7 +48,7 @@ export const InvestigationWorkspace: React.FC = () => {
   const [error, setError] = useState<string>('');
 
   // Active side-panel tab
-  const [activeTab, setActiveTab] = useState<'mentor' | 'findings' | 'evidence' | 'tools' | 'timeline' | 'correlation' | 'risk' | 'correlated-findings' | 'attack-surface' | 'investigation-graph' | 'relationships' | 'guided-path'>('mentor');
+  const [activeTab, setActiveTab] = useState<'mentor' | 'findings' | 'evidence' | 'tools' | 'timeline' | 'correlation' | 'risk' | 'correlated-findings' | 'attack-surface' | 'investigation-graph' | 'relationships' | 'guided-path' | 'mitre-attack'>('mentor');
   const [experienceLevel, setExperienceLevel] = useState<'beginner' | 'analyst'>('beginner');
   const [isUpdatingMode, setIsUpdatingMode] = useState<boolean>(false);
   const [modeFeedback, setModeFeedback] = useState<string | null>(null);
@@ -1945,6 +1946,17 @@ export const InvestigationWorkspace: React.FC = () => {
               </button>
 
               <button
+                onClick={() => setActiveTab('mitre-attack')}
+                className={`py-1.5 px-2 rounded text-center transition-all cursor-pointer font-bold ${
+                  activeTab === 'mitre-attack'
+                    ? 'bg-emerald-500/20 text-[#00ff99] border border-[#00ff99]/40'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                MITRE ATT&CK
+              </button>
+
+              <button
                 onClick={() => {
                   setActiveTab('guided-path');
                   if (!isLoadingGuidancePath) {
@@ -2260,6 +2272,22 @@ export const InvestigationWorkspace: React.FC = () => {
                     }}
                   />
                 )}
+              </div>
+            )}
+
+            {/* TAB CONTENT: MITRE ATT&CK */}
+            {activeTab === 'mitre-attack' && investigation?._id && (
+              <div className="max-h-[580px] overflow-y-auto pr-1">
+                <MitreAttackPanel
+                  investigationId={investigation._id}
+                  onNavigateToFindings={() => {
+                    setActiveTab('correlated-findings');
+                    if (correlatedFindingsList === null && !isLoadingGenFindings) {
+                      loadCorrelatedFindings(false);
+                    }
+                  }}
+                  onNavigateToEvidence={() => setActiveTab('evidence')}
+                />
               </div>
             )}
 

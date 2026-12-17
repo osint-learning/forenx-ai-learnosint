@@ -29,6 +29,17 @@ const {
     buildMultiToolCorrelationReport,
     reviewMultiToolCorrelation,
 } = require("../services/intelligence/correlation/multiToolCorrelationService");
+const {
+    getKnowledgeBaseMetadata,
+    listTactics,
+    listTechniques,
+    getTechniqueById,
+    TECH_ID_REGEX,
+} = require("../services/intelligence/mitre/mitreKnowledgeBaseService");
+const {
+    buildMitreMappingReport,
+    reviewMitreMapping,
+} = require("../services/intelligence/mitre/mitreMappingService");
 
 // @desc    Check AI provider and configured model availability
 // @route   GET /api/intelligence/ai/status
@@ -276,6 +287,131 @@ const reviewMultiToolCorrelationEndpoint = asyncHandler(async (req, res) => {
     }
 });
 
+// @desc    Get MITRE ATT&CK knowledge base metadata, tactics, and techniques
+// @route   GET /api/intelligence/mitre/knowledge-base
+// @access  Private
+const getMitreKnowledgeBaseEndpoint = asyncHandler(async (req, res) => {
+    const metadata = getKnowledgeBaseMetadata();
+    const tactics = listTactics();
+    const techniques = listTechniques({
+        tactic: req.query.tactic || null,
+        search: req.query.search || "",
+        includeRevoked: req.query.includeRevoked === "true",
+        includeDeprecated: req.query.includeDeprecated === "true",
+    }).slice(0, 100);
+
+    res.json({
+        success: true,
+        data: {
+            metadata,
+            tactics,
+            techniques,
+        },
+    });
+});
+
+// @desc    Get official MITRE ATT&CK technique details by ID
+// @route   GET /api/intelligence/mitre/techniques/:techniqueId
+// @access  Private
+const getMitreTechniqueByIdEndpoint = asyncHandler(async (req, res) => {
+    const rawId = String(req.params.techniqueId || "").trim().toUpperCase();
+    if (!TECH_ID_REGEX.test(rawId)) {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid MITRE ATT&CK technique ID format (expected T#### or T####.###).",
+        });
+    }
+    const technique = getTechniqueById(rawId, { allowRevoked: true, allowDeprecated: true });
+    if (!technique) {
+        return res.status(404).json({
+            success: false,
+            message: `MITRE ATT&CK technique '${rawId}' not found in knowledge base.`,
+        });
+    }
+    res.json({ success: true, data: technique });
+});
+
+// @desc    Get MITRE ATT&CK mappings for an owned investigation
+// @route   GET /api/intelligence/investigations/:id/mitre-mappings
+// @access  Private
+const getMitreMappingsEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const report = await buildMitreMappingReport(investigation, {
+            tactic: req.query.tactic,
+            techniqueId: req.query.techniqueId,
+            validationStatus: req.query.validationStatus,
+            reviewStatus: req.query.reviewStatus,
+            minConfidence: req.query.minConfidence,
+            hasEvidence: req.query.hasEvidence,
+            useAiExplanations: req.query.useAiExplanations === "true",
+        });
+        res.json({ success: true, data: report });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to retrieve MITRE ATT&CK mappings",
+        });
+    }
+});
+
+// @desc    Refresh MITRE ATT&CK mappings for an owned investigation
+// @route   POST /api/intelligence/investigations/:id/mitre-mappings/refresh
+// @access  Private
+const refreshMitreMappingsEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const report = await buildMitreMappingReport(investigation, {
+            tactic: req.body?.tactic || req.query.tactic,
+            techniqueId: req.body?.techniqueId || req.query.techniqueId,
+            validationStatus: req.body?.validationStatus || req.query.validationStatus,
+            reviewStatus: req.body?.reviewStatus || req.query.reviewStatus,
+            minConfidence: req.body?.minConfidence ?? req.query.minConfidence,
+            hasEvidence: req.body?.hasEvidence ?? req.query.hasEvidence,
+            useAiExplanations: Boolean(req.body?.useAiExplanations),
+            skipCache: true,
+        });
+        res.json({ success: true, data: report });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to refresh MITRE ATT&CK mappings",
+        });
+    }
+});
+
+// @desc    Review or dispute a MITRE ATT&CK mapping (append-only audit trail)
+// @route   POST /api/intelligence/investigations/:id/mitre-mappings/:mappingId/review
+// @access  Private
+const reviewMitreMappingEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const { action, note } = req.body || {};
+        const result = await reviewMitreMapping({
+            investigation,
+            mappingId: req.params.mappingId,
+            action,
+            note,
+            userId: req.user?._id,
+        });
+
+        investigation.relationshipReviews = result.updatedReviews;
+        investigation.markModified("relationshipReviews");
+        await investigation.save();
+
+        res.json({
+            success: true,
+            data: result.mapping,
+            auditRecord: result.auditRecord,
+        });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to review MITRE ATT&CK mapping",
+        });
+    }
+});
+
 module.exports = {
     getAiStatusEndpoint,
     getUserIntelligenceOverviewEndpoint,
@@ -287,4 +423,9 @@ module.exports = {
     getMultiToolCorrelationsEndpoint,
     refreshMultiToolCorrelationsEndpoint,
     reviewMultiToolCorrelationEndpoint,
+    getMitreKnowledgeBaseEndpoint,
+    getMitreTechniqueByIdEndpoint,
+    getMitreMappingsEndpoint,
+    refreshMitreMappingsEndpoint,
+    reviewMitreMappingEndpoint,
 };

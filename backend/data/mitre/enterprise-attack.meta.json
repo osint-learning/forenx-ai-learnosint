@@ -1,0 +1,11 @@
+{
+  "source": "MITRE ATT&CK Enterprise STIX 2.1",
+  "repositoryUrl": "https://github.com/mitre-attack/attack-stix-data",
+  "sourceUrl": "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack-20.1.json",
+  "pinnedVersion": "20.1",
+  "bundleId": "bundle--334dd54f-ac9f-4990-9d9e-e51ecfff5430",
+  "totalStixObjects": 26699,
+  "fileSizeBytes": 55277605,
+  "sha256": "539a843a7b53ed9749740b2123dddae3726b1a4831841c32aca740b011b910b5",
+  "retrievedAt": "2026-12-17T10:34:59.000Z"
+}

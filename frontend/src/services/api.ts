@@ -851,6 +851,59 @@ async resetLabProgress(
     return { data: response.data?.data, auditRecord: response.data?.auditRecord };
   },
 
+  async getMitreKnowledgeBase(params: { tactic?: string; search?: string } = {}): Promise<any> {
+    requireToken("Please login to load MITRE ATT&CK knowledge base.");
+    const response = await apiClient.get(`/intelligence/mitre/knowledge-base`, { params });
+    return response.data?.data;
+  },
+
+  async getMitreMappings(
+    id: string,
+    params: {
+      tactic?: string;
+      techniqueId?: string;
+      validationStatus?: string;
+      reviewStatus?: string;
+      minConfidence?: number;
+      hasEvidence?: boolean;
+      useAiExplanations?: boolean;
+    } = {}
+  ): Promise<import("../types/intelligenceFoundation").MitreMappingReport> {
+    requireToken("Please login to load MITRE ATT&CK mappings.");
+    const response = await apiClient.get(`/intelligence/investigations/${encodeURIComponent(id)}/mitre-mappings`, { params });
+    return response.data?.data;
+  },
+
+  async refreshMitreMappings(
+    id: string,
+    payload: {
+      tactic?: string;
+      techniqueId?: string;
+      validationStatus?: string;
+      reviewStatus?: string;
+      minConfidence?: number;
+      hasEvidence?: boolean;
+      useAiExplanations?: boolean;
+    } = {}
+  ): Promise<import("../types/intelligenceFoundation").MitreMappingReport> {
+    requireToken("Please login to refresh MITRE ATT&CK mappings.");
+    const response = await apiClient.post(`/intelligence/investigations/${encodeURIComponent(id)}/mitre-mappings/refresh`, payload);
+    return response.data?.data;
+  },
+
+  async reviewMitreMapping(
+    id: string,
+    mappingId: string,
+    payload: { action: import("../types/intelligenceFoundation").MitreReviewAction; note?: string }
+  ): Promise<{ data: import("../types/intelligenceFoundation").MitreMappingItem; auditRecord: any }> {
+    requireToken("Please login to submit MITRE ATT&CK review.");
+    const response = await apiClient.post(
+      `/intelligence/investigations/${encodeURIComponent(id)}/mitre-mappings/${encodeURIComponent(mappingId)}/review`,
+      payload
+    );
+    return { data: response.data?.data, auditRecord: response.data?.auditRecord };
+  },
+
   async getGuidancePath(id: string, mode?: "beginner" | "analyst"): Promise<any> {
     requireToken("Please login to fetch investigation path.");
     const qs = mode ? `?mode=${encodeURIComponent(mode)}` : "";
