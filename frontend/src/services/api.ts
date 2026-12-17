@@ -978,6 +978,91 @@ async resetLabProgress(
     return { data: response.data?.data, auditRecord: response.data?.auditRecord };
   },
 
+  async getEntityClusters(
+    id: string,
+    params: { reviewStatus?: string; minConfidence?: number | string; timeWindowMinutes?: number; useAi?: boolean } = {}
+  ): Promise<import("../types/entityClustering").EntityClusteringReport> {
+    requireToken("Please login to load entity clusters.");
+    const response = await apiClient.get(
+      `/intelligence/investigations/${encodeURIComponent(id)}/entity-clusters`,
+      { params, timeout: params.useAi ? 60000 : 20000 }
+    );
+    return response.data?.data;
+  },
+
+  async refreshEntityClusters(
+    id: string,
+    payload: { reviewStatus?: string; minConfidence?: number | string; timeWindowMinutes?: number; useAi?: boolean } = {}
+  ): Promise<import("../types/entityClustering").EntityClusteringReport> {
+    requireToken("Please login to refresh entity clusters.");
+    const response = await apiClient.post(
+      `/intelligence/investigations/${encodeURIComponent(id)}/entity-clusters/refresh`,
+      payload,
+      { timeout: payload.useAi ? 60000 : 25000 }
+    );
+    return response.data?.data;
+  },
+
+  async getEntityClusterById(
+    id: string,
+    clusterId: string,
+    params: { useAi?: boolean } = {}
+  ): Promise<import("../types/entityClustering").EntityCluster> {
+    requireToken("Please login to load entity cluster details.");
+    const response = await apiClient.get(
+      `/intelligence/investigations/${encodeURIComponent(id)}/entity-clusters/${encodeURIComponent(clusterId)}`,
+      { params, timeout: params.useAi ? 60000 : 20000 }
+    );
+    return response.data?.data;
+  },
+
+  async getEntityClusterEvents(
+    id: string,
+    clusterId: string
+  ): Promise<{
+    clusterId: string;
+    relatedEventClusters: import("../types/entityClustering").EventGrouping[];
+    unscheduledGroup: import("../types/entityClustering").EventGrouping | null;
+  }> {
+    requireToken("Please login to load cluster events.");
+    const response = await apiClient.get(
+      `/intelligence/investigations/${encodeURIComponent(id)}/entity-clusters/${encodeURIComponent(clusterId)}/events`,
+      { timeout: 20000 }
+    );
+    return response.data?.data;
+  },
+
+  async reviewEntityCluster(
+    id: string,
+    clusterId: string,
+    payload: {
+      action: import("../types/entityClustering").ClusterReviewDecision;
+      note?: string;
+      targetClusterId?: string;
+      splitGroups?: string[][];
+      relationshipIds?: string[];
+    }
+  ): Promise<{ data: import("../types/entityClustering").EntityCluster; auditRecord: import("../types/entityClustering").ClusterReview }> {
+    requireToken("Please login to submit cluster review.");
+    const response = await apiClient.post(
+      `/intelligence/investigations/${encodeURIComponent(id)}/entity-clusters/${encodeURIComponent(clusterId)}/review`,
+      payload
+    );
+    return { data: response.data?.data, auditRecord: response.data?.auditRecord };
+  },
+
+  async getEntityClusterHistory(
+    id: string,
+    clusterId: string
+  ): Promise<{ clusterId: string; status: string; auditTrail: import("../types/entityClustering").ClusterReview[] }> {
+    requireToken("Please login to load cluster review history.");
+    const response = await apiClient.get(
+      `/intelligence/investigations/${encodeURIComponent(id)}/entity-clusters/${encodeURIComponent(clusterId)}/history`,
+      { timeout: 15000 }
+    );
+    return response.data?.data;
+  },
+
   async getGuidancePath(id: string, mode?: "beginner" | "analyst"): Promise<any> {
     requireToken("Please login to fetch investigation path.");
     const qs = mode ? `?mode=${encodeURIComponent(mode)}` : "";

@@ -277,23 +277,31 @@ function extractEntitiesFromInvestigation(investigation = {}, manualEvidence = [
         }
     }
 
-    // 7. Findings, Evidence, Deep Findings, and Manual Evidence
+    // 7. Findings, Evidence, Deep Findings, Generated Findings, and Manual Evidence
+    const genFindings = Array.isArray(investigation.generatedFindings?.findings)
+        ? investigation.generatedFindings.findings.map((f) => ({ item: f, src: (Array.isArray(f?.sourceModules) && f.sourceModules[0]) || "Correlated Findings" }))
+        : [];
     const textSources = [
         ...(Array.isArray(investigation.identifiedFindings) ? investigation.identifiedFindings.map((f) => ({ item: f, src: "Identified Findings" })) : []),
         ...(Array.isArray(investigation.findings) ? investigation.findings.map((f) => ({ item: f, src: f?.source || "Identified Findings" })) : []),
         ...(Array.isArray(investigation.evidence) ? investigation.evidence.map((e) => ({ item: e, src: e?.source || "Student Evidence" })) : []),
         ...(Array.isArray(investigation.deepFindings) ? investigation.deepFindings.map((f) => ({ item: f, src: "Deep Investigation" })) : []),
+        ...genFindings,
         ...(Array.isArray(manualEvidence) ? manualEvidence.map((m) => ({ item: m, src: m?.source || "Manual Evidence" })) : []),
     ];
 
     for (const { item, src } of textSources) {
         if (!item || typeof item !== "object") continue;
         const ts = item.collectedAt || item.createdAt || item.timestamp || defaultTs;
+        const linkedEvTexts = Array.isArray(item.linkedEvidence)
+            ? item.linkedEvidence.map((e) => e?.description || e?.originalReference || "").filter(Boolean)
+            : [];
         const blobs = [
             item.title,
             item.description,
             ...(Array.isArray(item.evidenceData) ? item.evidenceData : []),
             ...(Array.isArray(item.relatedEvidence) ? item.relatedEvidence : []),
+            ...linkedEvTexts,
             item.value,
         ].filter((x) => typeof x === "string");
 
@@ -322,6 +330,55 @@ function extractEntitiesFromInvestigation(investigation = {}, manualEvidence = [
         // Explicit ASN mentions (e.g. AS13335)
         for (const asnMatch of combined.match(/\bAS\d{2,7}\b/gi) || []) {
             addEntity({ type: "ASN", category: "Network", value: asnMatch.toUpperCase(), sourceModule: src, evidence: combined.slice(0, 180), timestamp: ts });
+        }
+        // Explicit Ports (e.g. port 443, 443/tcp, :8443)
+        for (const portMatch of combined.matchAll(/\b(?:port\s+(\d{1,5})|(\d{1,5})\/(tcp|udp))\b/gi)) {
+            const portNum = Number(portMatch[1] || portMatch[2]);
+            if (Number.isInteger(portNum) && portNum >= 1 && portNum <= 65535) {
+                const proto = (portMatch[3] || "tcp").toLowerCase();
+                addEntity({ type: "Port", category: "Network", value: `${portNum}/${proto}`, label: `Port ${portNum}/${proto}`, sourceModule: src, evidence: portMatch[0], timestamp: ts, attributes: { port: portNum, protocol: proto } });
+            }
+        }
+        // Explicit Services (e.g. ssh, https, http, smtp, ftp, rdp, mysql, postgresql, redis)
+        for (const svcMatch of combined.match(/\b(?:https|http|ssh|smtp|imap|pop3|ftp|sftp|rdp|dns|mysql|postgresql|redis|mongodb)\b/gi) || []) {
+            const svc = svcMatch.toLowerCase();
+            addEntity({ type: "Service", category: "Network", value: svc, label: `Service: ${svc.toUpperCase()}`, sourceModule: src, evidence: combined.slice(0, 180), timestamp: ts });
+        }
+        // Explicit FileHashes (MD5 32, SHA-1 40, SHA-256 64 hex)
+        for (const hashMatch of combined.match(/\b(?:[a-f0-9]{64}|[a-f0-9]{40}|[a-f0-9]{32})\b/gi) || []) {
+            const normHash = hashMatch.toLowerCase();
+            const hashAlgo = normHash.length === 64 ? "SHA-256" : normHash.length === 40 ? "SHA-1" : "MD5";
+            addEntity({ type: "FileHash", category: "Indicator", value: normHash, label: `${hashAlgo}: ${normHash.slice(0, 12)}...`, sourceModule: src, evidence: `${hashAlgo}=${normHash}`, timestamp: ts, attributes: { algorithm: hashAlgo } });
+        }
+        // Explicit CVEs / Vulnerabilities
+        for (const cveMatch of combined.match(/\bCVE-\d{4}-\d{4,7}\b/gi) || []) {
+            const cve = cveMatch.toUpperCase();
+            addEntity({ type: "Vulnerability", category: "Vulnerability", value: cve, label: cve, sourceModule: src, evidence: combined.slice(0, 180), timestamp: ts });
+        }
+        // Explicit MITRE ATT&CK Technique IDs (T#### or T####.###)
+        for (const mitreMatch of combined.match(/\bT\d{4}(?:\.\d{3})?\b/g) || []) {
+            addEntity({ type: "MitreTechnique", category: "MITRE", value: mitreMatch, label: mitreMatch, sourceModule: src, evidence: combined.slice(0, 180), timestamp: ts });
+        }
+        // Explicit Threat Indicators (ioc: / indicator:)
+        for (const iocMatch of combined.matchAll(/\b(?:ioc|indicator|threat[_ ]indicator)\s*[:=]\s*([a-z0-9._:/-]{4,120})/gi)) {
+            const iocVal = normalizeTextValue(iocMatch[1], 120);
+            if (iocVal) {
+                addEntity({ type: "ThreatIndicator", category: "Indicator", value: iocVal, label: `IOC: ${iocVal}`, sourceModule: src, evidence: iocMatch[0], timestamp: ts });
+            }
+        }
+    }
+
+    // 8. Structured Recon Ports / Services if present
+    const openPorts = Array.isArray(recon.ports) ? recon.ports : (Array.isArray(recon.domain?.openPorts) ? recon.domain.openPorts : []);
+    for (const p of openPorts) {
+        const portNum = Number(typeof p === "object" ? p.port : p);
+        if (Number.isInteger(portNum) && portNum >= 1 && portNum <= 65535) {
+            const proto = String(p?.protocol || "tcp").toLowerCase();
+            addEntity({ type: "Port", category: "Network", value: `${portNum}/${proto}`, label: `Port ${portNum}/${proto}`, sourceModule: "Port Scan", evidence: `Open port ${portNum}/${proto}`, timestamp: reconTs, attributes: { port: portNum, protocol: proto } });
+            if (p?.service) {
+                const svc = String(p.service).trim().toLowerCase();
+                if (svc) addEntity({ type: "Service", category: "Network", value: svc, label: `Service: ${svc.toUpperCase()}`, sourceModule: "Port Scan", evidence: `Service ${svc} on ${portNum}/${proto}`, timestamp: reconTs, attributes: { port: portNum } });
+            }
         }
     }
 

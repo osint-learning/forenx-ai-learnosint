@@ -13,6 +13,7 @@ import { MultiToolCorrelationPanel } from '../components/investigation/MultiTool
 import { MitreAttackPanel } from '../components/investigation/MitreAttackPanel';
 import { SemanticSearchPanel } from '../components/investigation/SemanticSearchPanel';
 import { SecondOpinionPanel } from '../components/intelligence/SecondOpinionPanel';
+import { EntityClusteringPanel } from '../components/intelligence/EntityClusteringPanel';
 import { InvestigationTimeline } from '../components/investigation/InvestigationTimeline';
 import { InvestigationPathPanel } from '../components/investigation/InvestigationPathPanel';
 import { BeginnerModeBanner } from '../components/investigation/BeginnerModeBanner';
@@ -50,7 +51,7 @@ export const InvestigationWorkspace: React.FC = () => {
   const [error, setError] = useState<string>('');
 
   // Active side-panel tab
-  const [activeTab, setActiveTab] = useState<'mentor' | 'findings' | 'evidence' | 'tools' | 'timeline' | 'correlation' | 'risk' | 'correlated-findings' | 'attack-surface' | 'investigation-graph' | 'relationships' | 'guided-path' | 'mitre-attack' | 'semantic-search' | 'second-opinion'>('mentor');
+  const [activeTab, setActiveTab] = useState<'mentor' | 'findings' | 'evidence' | 'tools' | 'timeline' | 'correlation' | 'risk' | 'correlated-findings' | 'attack-surface' | 'investigation-graph' | 'relationships' | 'guided-path' | 'mitre-attack' | 'semantic-search' | 'second-opinion' | 'entity-clusters'>('mentor');
   const [experienceLevel, setExperienceLevel] = useState<'beginner' | 'analyst'>('beginner');
   const [isUpdatingMode, setIsUpdatingMode] = useState<boolean>(false);
   const [modeFeedback, setModeFeedback] = useState<string | null>(null);
@@ -1981,6 +1982,17 @@ export const InvestigationWorkspace: React.FC = () => {
               </button>
 
               <button
+                onClick={() => setActiveTab('entity-clusters')}
+                className={`py-1.5 px-2 rounded text-center transition-all cursor-pointer font-bold ${
+                  activeTab === 'entity-clusters'
+                    ? 'bg-emerald-500/20 text-[#00ff99] border border-[#00ff99]/40'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                ENTITY CLUSTERING
+              </button>
+
+              <button
                 onClick={() => {
                   setActiveTab('guided-path');
                   if (!isLoadingGuidancePath) {
@@ -2296,6 +2308,30 @@ export const InvestigationWorkspace: React.FC = () => {
                     }}
                   />
                 )}
+              </div>
+            )}
+
+            {/* TAB CONTENT: ENTITY CLUSTERING */}
+            {activeTab === 'entity-clusters' && investigation?._id && (
+              <div className="max-h-[580px] overflow-y-auto pr-1">
+                <EntityClusteringPanel
+                  investigationId={investigation._id}
+                  onNavigateTab={(tab) => {
+                    if (tab === 'correlated-findings') {
+                      setActiveTab('correlated-findings');
+                      if (correlatedFindingsList === null && !isLoadingGenFindings) {
+                        loadCorrelatedFindings(false);
+                      }
+                    } else if (tab === 'investigation-graph') {
+                      setActiveTab('investigation-graph');
+                      if (!investigationGraphData && !isLoadingInvestigationGraph) {
+                        loadInvestigationGraph();
+                      }
+                    } else {
+                      setActiveTab(tab as typeof activeTab);
+                    }
+                  }}
+                />
               </div>
             )}
 

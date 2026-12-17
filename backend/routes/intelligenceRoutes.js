@@ -24,6 +24,12 @@ const {
     getSecondOpinionEndpoint,
     evaluateSecondOpinionEndpoint,
     reviewSecondOpinionEndpoint,
+    getEntityClustersEndpoint,
+    refreshEntityClustersEndpoint,
+    getEntityClusterByIdEndpoint,
+    getEntityClusterEventsEndpoint,
+    reviewEntityClusterEndpoint,
+    getEntityClusterHistoryEndpoint,
 } = require("../controllers/intelligenceFoundationController");
 
 router.get("/ai/status", protect, getAiStatusEndpoint);
@@ -48,5 +54,11 @@ router.get("/investigations/:id/semantic-search/status", protect, getSemanticSea
 router.get("/investigations/:id/second-opinion", protect, getSecondOpinionEndpoint);
 router.post("/investigations/:id/second-opinion/evaluate", protect, evaluateSecondOpinionEndpoint);
 router.post("/investigations/:id/second-opinion/:findingId/review", protect, reviewSecondOpinionEndpoint);
+router.get("/investigations/:id/entity-clusters", protect, getEntityClustersEndpoint);
+router.post("/investigations/:id/entity-clusters/refresh", protect, refreshEntityClustersEndpoint);
+router.get("/investigations/:id/entity-clusters/:clusterId", protect, getEntityClusterByIdEndpoint);
+router.get("/investigations/:id/entity-clusters/:clusterId/events", protect, getEntityClusterEventsEndpoint);
+router.post("/investigations/:id/entity-clusters/:clusterId/review", protect, reviewEntityClusterEndpoint);
+router.get("/investigations/:id/entity-clusters/:clusterId/history", protect, getEntityClusterHistoryEndpoint);
 
 module.exports = router;

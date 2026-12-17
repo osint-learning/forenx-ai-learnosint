@@ -48,6 +48,12 @@ const {
     searchInvestigationSemantics,
 } = require("../services/intelligence/search/semanticSearchService");
 const {
+    buildEntityClusteringReport,
+    getClusterById,
+    reviewEntityCluster,
+    getClusterHistory,
+} = require("../services/intelligence/clustering/entityClusteringService");
+const {
     evaluateSecondOpinion,
     reviewSecondOpinion,
 } = require("../services/intelligence/secondOpinion/secondOpinionService");
@@ -574,6 +580,144 @@ const reviewSecondOpinionEndpoint = asyncHandler(async (req, res) => {
     }
 });
 
+// @desc    Retrieve entity and event clusters for an owned investigation
+// @route   GET /api/intelligence/investigations/:id/entity-clusters
+// @access  Private
+const getEntityClustersEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const report = await buildEntityClusteringReport(investigation, {
+            reviewStatus: req.query.reviewStatus,
+            minConfidence: req.query.minConfidence,
+            timeWindowMinutes: req.query.timeWindowMinutes,
+            useAi: req.query.useAi === "true",
+        });
+        res.json({ success: true, data: report });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to retrieve entity clusters",
+        });
+    }
+});
+
+// @desc    Generate or refresh entity and event clusters
+// @route   POST /api/intelligence/investigations/:id/entity-clusters/refresh
+// @access  Private
+const refreshEntityClustersEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const body = req.body || {};
+        const report = await buildEntityClusteringReport(investigation, {
+            reviewStatus: body.reviewStatus || req.query.reviewStatus,
+            minConfidence: body.minConfidence ?? req.query.minConfidence,
+            timeWindowMinutes: body.timeWindowMinutes ?? req.query.timeWindowMinutes,
+            useAi: Boolean(body.useAi),
+            skipCache: true,
+        });
+        res.json({ success: true, data: report });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to refresh entity clusters",
+        });
+    }
+});
+
+// @desc    Retrieve single cluster details
+// @route   GET /api/intelligence/investigations/:id/entity-clusters/:clusterId
+// @access  Private
+const getEntityClusterByIdEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const { cluster } = await getClusterById(investigation, req.params.clusterId, {
+            useAi: req.query.useAi === "true",
+        });
+        res.json({ success: true, data: cluster });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to retrieve entity cluster",
+        });
+    }
+});
+
+// @desc    Retrieve event clusters linked to an entity cluster
+// @route   GET /api/intelligence/investigations/:id/entity-clusters/:clusterId/events
+// @access  Private
+const getEntityClusterEventsEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const { cluster, report } = await getClusterById(investigation, req.params.clusterId, { useAi: false });
+        const linkedIds = new Set(cluster.relatedEventClusterIds || []);
+        const relatedEvents = (report.eventClustering?.eventClusters || []).filter((ec) => linkedIds.has(ec.eventClusterId));
+        res.json({
+            success: true,
+            data: {
+                clusterId: cluster.clusterId,
+                relatedEventClusters: relatedEvents,
+                unscheduledGroup: report.eventClustering?.unscheduledGroup || null,
+            },
+        });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to retrieve cluster events",
+        });
+    }
+});
+
+// @desc    Submit analyst review on an entity cluster (append-only)
+// @route   POST /api/intelligence/investigations/:id/entity-clusters/:clusterId/review
+// @access  Private
+const reviewEntityClusterEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const { action, note, targetClusterId, splitGroups, relationshipIds } = req.body || {};
+        const result = await reviewEntityCluster({
+            investigation,
+            clusterId: req.params.clusterId,
+            action,
+            note,
+            userId: req.user?._id,
+            targetClusterId,
+            splitGroups,
+            relationshipIds,
+        });
+
+        investigation.relationshipReviews = result.updatedReviews;
+        investigation.markModified("relationshipReviews");
+        await investigation.save();
+
+        res.json({
+            success: true,
+            data: result.cluster,
+            auditRecord: result.auditRecord,
+        });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to save cluster review",
+        });
+    }
+});
+
+// @desc    Retrieve append-only review history for an entity cluster
+// @route   GET /api/intelligence/investigations/:id/entity-clusters/:clusterId/history
+// @access  Private
+const getEntityClusterHistoryEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const history = getClusterHistory(investigation, req.params.clusterId);
+        res.json({ success: true, data: history });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to retrieve cluster history",
+        });
+    }
+});
+
 module.exports = {
     getAiStatusEndpoint,
     getUserIntelligenceOverviewEndpoint,
@@ -597,4 +741,10 @@ module.exports = {
     getSecondOpinionEndpoint,
     evaluateSecondOpinionEndpoint,
     reviewSecondOpinionEndpoint,
+    getEntityClustersEndpoint,
+    refreshEntityClustersEndpoint,
+    getEntityClusterByIdEndpoint,
+    getEntityClusterEventsEndpoint,
+    reviewEntityClusterEndpoint,
+    getEntityClusterHistoryEndpoint,
 };
