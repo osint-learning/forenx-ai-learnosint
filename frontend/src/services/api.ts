@@ -904,6 +904,42 @@ async resetLabProgress(
     return { data: response.data?.data, auditRecord: response.data?.auditRecord };
   },
 
+  async getSemanticSearchStatus(id: string): Promise<import("../types/intelligenceFoundation").SemanticIndexStatus> {
+    requireToken("Please login to check semantic search status.");
+    const response = await apiClient.get(`/intelligence/investigations/${encodeURIComponent(id)}/semantic-search/status`);
+    return response.data?.data;
+  },
+
+  async indexInvestigationSemantic(id: string): Promise<any> {
+    requireToken("Please login to index investigation records.");
+    const response = await apiClient.post(`/intelligence/investigations/${encodeURIComponent(id)}/semantic-search/index`, {}, { timeout: 60000 });
+    return response.data?.data;
+  },
+
+  async reindexInvestigationSemantic(id: string): Promise<any> {
+    requireToken("Please login to re-index investigation records.");
+    const response = await apiClient.post(`/intelligence/investigations/${encodeURIComponent(id)}/semantic-search/reindex`, {}, { timeout: 60000 });
+    return response.data?.data;
+  },
+
+  async runSemanticSearch(
+    id: string,
+    payload: {
+      query: string;
+      searchType?: import("../types/intelligenceFoundation").SemanticSearchType;
+      recordType?: string;
+      minConfidence?: number;
+      startDate?: string;
+      endDate?: string;
+      sortBy?: "relevance" | "newest";
+      limit?: number;
+    }
+  ): Promise<import("../types/intelligenceFoundation").SemanticSearchResponse> {
+    requireToken("Please login to run semantic search.");
+    const response = await apiClient.post(`/intelligence/investigations/${encodeURIComponent(id)}/semantic-search`, payload, { timeout: 60000 });
+    return response.data?.data;
+  },
+
   async getGuidancePath(id: string, mode?: "beginner" | "analyst"): Promise<any> {
     requireToken("Please login to fetch investigation path.");
     const qs = mode ? `?mode=${encodeURIComponent(mode)}` : "";

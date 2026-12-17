@@ -40,6 +40,13 @@ const {
     buildMitreMappingReport,
     reviewMitreMapping,
 } = require("../services/intelligence/mitre/mitreMappingService");
+const {
+    indexInvestigationRecords,
+    getSemanticIndexStatus,
+} = require("../services/intelligence/search/semanticIndexService");
+const {
+    searchInvestigationSemantics,
+} = require("../services/intelligence/search/semanticSearchService");
 
 // @desc    Check AI provider and configured model availability
 // @route   GET /api/intelligence/ai/status
@@ -412,6 +419,81 @@ const reviewMitreMappingEndpoint = asyncHandler(async (req, res) => {
     }
 });
 
+// @desc    Execute AI-powered hybrid semantic search within an owned investigation
+// @route   POST /api/intelligence/investigations/:id/semantic-search
+// @access  Private
+const semanticSearchEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const body = req.body || {};
+        const result = await searchInvestigationSemantics(investigation, {
+            query: body.query,
+            searchType: body.searchType,
+            recordType: body.recordType,
+            minConfidence: body.minConfidence,
+            startDate: body.startDate,
+            endDate: body.endDate,
+            sortBy: body.sortBy,
+            limit: body.limit,
+            useAiQueryInterpretation: body.useAiQueryInterpretation !== false,
+        });
+        res.json({ success: true, data: result });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Semantic search failed",
+        });
+    }
+});
+
+// @desc    Incrementally index investigation records for semantic search
+// @route   POST /api/intelligence/investigations/:id/semantic-search/index
+// @access  Private
+const indexInvestigationSemanticEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const summary = await indexInvestigationRecords(investigation, { forceReindex: false });
+        res.json({ success: true, data: summary });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to index investigation records",
+        });
+    }
+});
+
+// @desc    Force full re-index of investigation records for semantic search
+// @route   POST /api/intelligence/investigations/:id/semantic-search/reindex
+// @access  Private
+const reindexInvestigationSemanticEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const summary = await indexInvestigationRecords(investigation, { forceReindex: true });
+        res.json({ success: true, data: summary });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to re-index investigation records",
+        });
+    }
+});
+
+// @desc    Get semantic search indexing status for an owned investigation
+// @route   GET /api/intelligence/investigations/:id/semantic-search/status
+// @access  Private
+const getSemanticSearchStatusEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const status = await getSemanticIndexStatus(investigation._id);
+        res.json({ success: true, data: status });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to fetch semantic search status",
+        });
+    }
+});
+
 module.exports = {
     getAiStatusEndpoint,
     getUserIntelligenceOverviewEndpoint,
@@ -428,4 +510,8 @@ module.exports = {
     getMitreMappingsEndpoint,
     refreshMitreMappingsEndpoint,
     reviewMitreMappingEndpoint,
+    semanticSearchEndpoint,
+    indexInvestigationSemanticEndpoint,
+    reindexInvestigationSemanticEndpoint,
+    getSemanticSearchStatusEndpoint,
 };

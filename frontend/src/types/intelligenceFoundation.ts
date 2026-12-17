@@ -367,3 +367,72 @@ export interface MitreMappingReport {
   };
   generatedAt: string;
 }
+
+export type SemanticSearchType =
+  | "all"
+  | "exact"
+  | "semantic"
+  | "contextual"
+  | "entity"
+  | "evidence"
+  | "relationship";
+
+export interface SemanticSearchResultItem {
+  recordId: string;
+  recordType: string;
+  title: string;
+  excerpt: string;
+  entities: string[];
+  metadata: Record<string, unknown>;
+  provenance: IntelligenceProvenance | null;
+  sourceUpdatedAt: string | null;
+  indexedAt: string | null;
+  scores: {
+    finalScore: number;
+    semanticSimilarity: number | null;
+    keywordRelevance: number;
+    entityRelevance: number;
+    contextualRelevance: number;
+    evidenceConfidence: number | null;
+  };
+  matchExplanation: string;
+  targetTab: string;
+  originalRecordId: string;
+}
+
+export interface SemanticSearchResponse {
+  investigationId: string;
+  query: string;
+  searchType: SemanticSearchType;
+  sortBy: "relevance" | "newest";
+  totalCandidatesEvaluated: number;
+  totalMatches: number;
+  results: SemanticSearchResultItem[];
+  queryInterpretation: {
+    intentSummary: string;
+    expandedTerms: string[];
+    aiInterpreted: boolean;
+  };
+  retrievalMode: "hybrid_vector_and_keyword" | "deterministic_keyword_fallback";
+  embeddingModel: string;
+  embeddingsAvailable: boolean;
+  searchedAt: string;
+}
+
+export interface SemanticIndexStatus {
+  investigationId: string;
+  totalIndexedRecords: number;
+  embeddedRecords: number;
+  configuredEmbeddingModel: string;
+  modelsPresent: Array<{ model: string; dimensions: number | null; count: number }>;
+  reindexRequired: boolean;
+  ollamaEmbeddingStatus: {
+    available: boolean;
+    ollamaReachable: boolean;
+    model: string;
+    modelInstalled: boolean;
+    checkedAt: string;
+    errorCategory: string | null;
+    message: string | null;
+  };
+}

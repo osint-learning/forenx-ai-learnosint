@@ -11,6 +11,7 @@ import { InvestigationGraph } from '../components/investigation/InvestigationGra
 import { InvestigationRelationships } from '../components/investigation/InvestigationRelationships';
 import { MultiToolCorrelationPanel } from '../components/investigation/MultiToolCorrelationPanel';
 import { MitreAttackPanel } from '../components/investigation/MitreAttackPanel';
+import { SemanticSearchPanel } from '../components/investigation/SemanticSearchPanel';
 import { InvestigationTimeline } from '../components/investigation/InvestigationTimeline';
 import { InvestigationPathPanel } from '../components/investigation/InvestigationPathPanel';
 import { BeginnerModeBanner } from '../components/investigation/BeginnerModeBanner';
@@ -48,7 +49,7 @@ export const InvestigationWorkspace: React.FC = () => {
   const [error, setError] = useState<string>('');
 
   // Active side-panel tab
-  const [activeTab, setActiveTab] = useState<'mentor' | 'findings' | 'evidence' | 'tools' | 'timeline' | 'correlation' | 'risk' | 'correlated-findings' | 'attack-surface' | 'investigation-graph' | 'relationships' | 'guided-path' | 'mitre-attack'>('mentor');
+  const [activeTab, setActiveTab] = useState<'mentor' | 'findings' | 'evidence' | 'tools' | 'timeline' | 'correlation' | 'risk' | 'correlated-findings' | 'attack-surface' | 'investigation-graph' | 'relationships' | 'guided-path' | 'mitre-attack' | 'semantic-search'>('mentor');
   const [experienceLevel, setExperienceLevel] = useState<'beginner' | 'analyst'>('beginner');
   const [isUpdatingMode, setIsUpdatingMode] = useState<boolean>(false);
   const [modeFeedback, setModeFeedback] = useState<string | null>(null);
@@ -1957,6 +1958,17 @@ export const InvestigationWorkspace: React.FC = () => {
               </button>
 
               <button
+                onClick={() => setActiveTab('semantic-search')}
+                className={`py-1.5 px-2 rounded text-center transition-all cursor-pointer font-bold ${
+                  activeTab === 'semantic-search'
+                    ? 'bg-cyan-500/20 text-[#7efeff] border border-[#7efeff]/40'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                SEMANTIC SEARCH
+              </button>
+
+              <button
                 onClick={() => {
                   setActiveTab('guided-path');
                   if (!isLoadingGuidancePath) {
@@ -2272,6 +2284,27 @@ export const InvestigationWorkspace: React.FC = () => {
                     }}
                   />
                 )}
+              </div>
+            )}
+
+            {/* TAB CONTENT: SEMANTIC SEARCH */}
+            {activeTab === 'semantic-search' && investigation?._id && (
+              <div className="max-h-[580px] overflow-y-auto pr-1">
+                <SemanticSearchPanel
+                  investigationId={investigation._id}
+                  onNavigateTab={(tab) => {
+                    if (tab === 'correlated-findings') {
+                      setActiveTab('correlated-findings');
+                      if (correlatedFindingsList === null && !isLoadingGenFindings) {
+                        loadCorrelatedFindings(false);
+                      }
+                    } else if (tab === 'evidence' || tab === 'timeline' || tab === 'correlation' || tab === 'relationships' || tab === 'mitre-attack') {
+                      setActiveTab(tab);
+                    } else {
+                      setActiveTab('findings');
+                    }
+                  }}
+                />
               </div>
             )}
 

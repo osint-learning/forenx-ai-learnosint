@@ -12,6 +12,9 @@ const OLLAMA_URL = rawOllamaUrl.replace("localhost", "127.0.0.1");
 const OLLAMA_MODEL =
     process.env.OLLAMA_MODEL || "qwen3:4b";
 
+const OLLAMA_EMBED_MODEL =
+    process.env.OLLAMA_EMBED_MODEL || "nomic-embed-text";
+
 /*
 |--------------------------------------------------------------------------
 | ForenX AI System Prompt
@@ -179,7 +182,75 @@ function getAiConfiguration() {
         provider: "ollama",
         baseUrl: OLLAMA_URL,
         model: OLLAMA_MODEL,
+        embedModel: OLLAMA_EMBED_MODEL,
     };
+}
+
+async function generateOllamaEmbedding(text, options = {}) {
+    const startTime = Date.now();
+    const model = options.model || OLLAMA_EMBED_MODEL;
+    const timeout = Number(options.timeout) > 0 ? Number(options.timeout) : 8000;
+    const input = typeof text === "string" ? text.trim().slice(0, 3000) : "";
+
+    if (!input) {
+        return { success: false, message: "Empty text for embedding", model };
+    }
+
+    try {
+        // Prefer modern Ollama /api/embed endpoint
+        const res = await axios.post(
+            `${OLLAMA_URL}/api/embed`,
+            { model, input },
+            { timeout }
+        );
+        const vec = Array.isArray(res.data?.embeddings?.[0])
+            ? res.data.embeddings[0]
+            : (Array.isArray(res.data?.embedding) ? res.data.embedding : null);
+
+        if (!Array.isArray(vec) || vec.length === 0 || !vec.every((n) => typeof n === "number" && Number.isFinite(n))) {
+            return { success: false, message: "Invalid embedding vector returned by Ollama", model };
+        }
+
+        return {
+            success: true,
+            model: res.data?.model || model,
+            embedding: vec,
+            dimensions: vec.length,
+            durationMs: Date.now() - startTime,
+        };
+    } catch (error) {
+        // Fallback to legacy /api/embeddings if /api/embed returns 404
+        if (error.response?.status === 404) {
+            try {
+                const legacy = await axios.post(
+                    `${OLLAMA_URL}/api/embeddings`,
+                    { model, prompt: input },
+                    { timeout }
+                );
+                const vec = Array.isArray(legacy.data?.embedding) ? legacy.data.embedding : null;
+                if (Array.isArray(vec) && vec.length > 0) {
+                    return {
+                        success: true,
+                        model,
+                        embedding: vec,
+                        dimensions: vec.length,
+                        durationMs: Date.now() - startTime,
+                    };
+                }
+            } catch (legacyErr) {
+                return {
+                    success: false,
+                    model,
+                    message: legacyErr.response?.data?.error || legacyErr.message || "Embedding generation failed",
+                };
+            }
+        }
+        return {
+            success: false,
+            model,
+            message: error.response?.data?.error || error.message || "Unable to connect to Ollama for embeddings",
+        };
+    }
 }
 
 async function checkOllamaAvailability(options = {}) {
@@ -227,6 +298,7 @@ module.exports = {
     normalizeAiResponse,
     getAiConfiguration,
     checkOllamaAvailability,
+    generateOllamaEmbedding,
     FORENX_SYSTEM_PROMPT,
     RECOMMENDATION_SYSTEM_PROMPT
 };

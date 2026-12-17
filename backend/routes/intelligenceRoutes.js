@@ -17,6 +17,10 @@ const {
     getMitreMappingsEndpoint,
     refreshMitreMappingsEndpoint,
     reviewMitreMappingEndpoint,
+    semanticSearchEndpoint,
+    indexInvestigationSemanticEndpoint,
+    reindexInvestigationSemanticEndpoint,
+    getSemanticSearchStatusEndpoint,
 } = require("../controllers/intelligenceFoundationController");
 
 router.get("/ai/status", protect, getAiStatusEndpoint);
@@ -34,5 +38,9 @@ router.post("/investigations/:id/multi-tool-correlations/:correlationId/review",
 router.get("/investigations/:id/mitre-mappings", protect, getMitreMappingsEndpoint);
 router.post("/investigations/:id/mitre-mappings/refresh", protect, refreshMitreMappingsEndpoint);
 router.post("/investigations/:id/mitre-mappings/:mappingId/review", protect, reviewMitreMappingEndpoint);
+router.post("/investigations/:id/semantic-search", protect, semanticSearchEndpoint);
+router.post("/investigations/:id/semantic-search/index", protect, indexInvestigationSemanticEndpoint);
+router.post("/investigations/:id/semantic-search/reindex", protect, reindexInvestigationSemanticEndpoint);
+router.get("/investigations/:id/semantic-search/status", protect, getSemanticSearchStatusEndpoint);
 
 module.exports = router;
