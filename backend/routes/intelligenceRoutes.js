@@ -9,6 +9,9 @@ const {
     getInvestigationProvenanceEndpoint,
     getInvestigationValidationEndpoint,
     getIntelligenceRelationshipsEndpoint,
+    getMultiToolCorrelationsEndpoint,
+    refreshMultiToolCorrelationsEndpoint,
+    reviewMultiToolCorrelationEndpoint,
 } = require("../controllers/intelligenceFoundationController");
 
 router.get("/ai/status", protect, getAiStatusEndpoint);
@@ -18,5 +21,8 @@ router.get("/investigations/:id/context", protect, getInvestigationContextEndpoi
 router.get("/investigations/:id/provenance", protect, getInvestigationProvenanceEndpoint);
 router.get("/investigations/:id/validation", protect, getInvestigationValidationEndpoint);
 router.get("/investigations/:id/relationships", protect, getIntelligenceRelationshipsEndpoint);
+router.get("/investigations/:id/multi-tool-correlations", protect, getMultiToolCorrelationsEndpoint);
+router.post("/investigations/:id/multi-tool-correlations/refresh", protect, refreshMultiToolCorrelationsEndpoint);
+router.post("/investigations/:id/multi-tool-correlations/:correlationId/review", protect, reviewMultiToolCorrelationEndpoint);
 
 module.exports = router;

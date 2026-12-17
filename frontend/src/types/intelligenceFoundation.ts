@@ -132,3 +132,105 @@ export interface IntelligenceRelationshipContract {
   explanation: string | null;
   provenance: IntelligenceProvenance;
 }
+
+export type MultiToolReviewAction = "Accepted" | "Rejected" | "Investigate" | "Disputed";
+
+export interface MultiToolCorrelationExplanation {
+  summary: string;
+  relatedFindingReferences: Array<{ id: string; recordId: string; title: string; severity: string | null }>;
+  sourceToolsInvolved: string[];
+  supportingEvidence: Array<{ evidenceId: string | null; sourceModule: string; description: string; verificationStatus: string }>;
+  conflictingEvidence: Array<{ evidenceId: string | null; sourceModule: string; description: string; verificationStatus: string }>;
+  whyRelated: string;
+  directlyObserved: string[];
+  inferred: string[];
+  missingInformation: string[];
+  confidenceLimitations: string[];
+  aiGenerated: boolean;
+}
+
+export interface MultiToolCorrelationItem {
+  correlationId: string;
+  investigationId: string | null;
+  correlationType: string;
+  relatedRecordIds: string[];
+  relatedFindingReferences: Array<{ id: string; recordId: string; title: string; severity: string | null }>;
+  relatedEntityReferences: Array<{ id: string; type: string; value: string }>;
+  sourceTools: string[];
+  sourceModules: string[];
+  sharedIndicators: string[];
+  observationClassification: "Direct Observation" | "Inferred";
+  supportingEvidenceReferences: Array<{ evidenceId: string | null; sourceModule: string; description: string; verificationStatus: string }>;
+  conflictingEvidenceReferences: Array<{ evidenceId: string | null; sourceModule: string; description: string; verificationStatus: string }>;
+  independentSourceCount: number;
+  deterministicScore: number;
+  deterministicLabel: string;
+  deterministicBreakdown: Record<string, unknown>;
+  evidenceConfidence: number | null;
+  aiSemanticSimilarity: number | null;
+  duplicateClassification: string | null;
+  contradiction: {
+    contradictionId: string;
+    attribute: string;
+    validationStatus: string;
+    temporalNote: string;
+    explanation: string;
+    resolutionEvidenceNeeded: string;
+  } | null;
+  validationStatus: string;
+  analystReviewStatus: string;
+  reviewAuditTrail: Array<{
+    action: string;
+    status: string;
+    note: string;
+    reviewedBy: string;
+    reviewedAt: string;
+  }>;
+  aiExplanation: MultiToolCorrelationExplanation;
+  createdAt: string;
+}
+
+export interface MultiToolCorrelationReport {
+  investigationId: string | null;
+  target: string | null;
+  summary: {
+    totalCorrelations: number;
+    filteredCount: number;
+    crossToolLinks: number;
+    semanticSuggestions: number;
+    duplicateOrOverlappingCount: number;
+    contradictionsCount: number;
+    pendingReviewCount: number;
+  };
+  correlations: MultiToolCorrelationItem[];
+  duplicates: Array<{
+    pairId: string;
+    findingAId: string;
+    findingBId: string;
+    findingATitle: string;
+    findingBTitle: string;
+    classification: string;
+    similarityScore: number;
+    requiresAnalystReview: boolean;
+    autoMerged: boolean;
+    explanation: string;
+  }>;
+  contradictions: Array<{
+    contradictionId: string;
+    attribute: string;
+    validationStatus: string;
+    sourceA: string;
+    sourceB: string;
+    temporalNote: string;
+    explanation: string;
+    resolutionEvidenceNeeded: string;
+  }>;
+  availableSourceTools: string[];
+  availableCorrelationTypes: string[];
+  aiExecution?: {
+    provider?: string;
+    status?: string;
+    fallbackUsed?: boolean;
+  };
+  generatedAt: string;
+}

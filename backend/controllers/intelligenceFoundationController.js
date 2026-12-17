@@ -1,9 +1,34 @@
 const asyncHandler = require("express-async-handler");
-const { loadOwnedInvestigation } = require("./investigationFindingsController");
+const mongoose = require("mongoose");
+const Investigation = require("../models/Investigation");
+
+async function loadOwnedInvestigation(id, userId) {
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+        const err = new Error("Invalid investigation ID");
+        err.statusCode = 400;
+        throw err;
+    }
+    const investigation = await Investigation.findById(id);
+    if (!investigation) {
+        const err = new Error("Investigation not found");
+        err.statusCode = 404;
+        throw err;
+    }
+    if (String(investigation.user) !== String(userId)) {
+        const err = new Error("Not authorized to access this investigation");
+        err.statusCode = 403;
+        throw err;
+    }
+    return investigation;
+}
 const { normalizeInvestigationIntelligence, SUPPORTED_RECORD_TYPES } = require("../services/intelligence/intelligenceNormalizer");
 const { getInvestigationContext, getUserIntelligenceOverview } = require("../services/intelligence/intelligenceContextManager");
 const { buildUnifiedRelationshipContracts } = require("../services/intelligence/relationshipContractService");
 const { checkOllamaAvailability } = require("../services/ai/aiFoundationService");
+const {
+    buildMultiToolCorrelationReport,
+    reviewMultiToolCorrelation,
+} = require("../services/intelligence/correlation/multiToolCorrelationService");
 
 // @desc    Check AI provider and configured model availability
 // @route   GET /api/intelligence/ai/status
@@ -174,6 +199,83 @@ const getIntelligenceRelationshipsEndpoint = asyncHandler(async (req, res) => {
     }
 });
 
+// @desc    Get AI-assisted multi-tool finding correlations
+// @route   GET /api/intelligence/investigations/:id/multi-tool-correlations
+// @access  Private
+const getMultiToolCorrelationsEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const report = await buildMultiToolCorrelationReport(investigation, {
+            sourceTool: req.query.sourceTool,
+            correlationType: req.query.correlationType,
+            limit: req.query.limit,
+            offset: req.query.offset,
+            useAiExplanations: req.query.useAiExplanations === "true",
+        });
+        res.json({ success: true, data: report });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to retrieve multi-tool correlations",
+        });
+    }
+});
+
+// @desc    Refresh AI-assisted multi-tool finding correlations
+// @route   POST /api/intelligence/investigations/:id/multi-tool-correlations/refresh
+// @access  Private
+const refreshMultiToolCorrelationsEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const report = await buildMultiToolCorrelationReport(investigation, {
+            sourceTool: req.body?.sourceTool || req.query.sourceTool,
+            correlationType: req.body?.correlationType || req.query.correlationType,
+            limit: req.body?.limit || req.query.limit,
+            offset: req.body?.offset || req.query.offset,
+            useAiExplanations: Boolean(req.body?.useAiExplanations),
+            skipCache: true,
+        });
+        res.json({ success: true, data: report });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to refresh multi-tool correlations",
+        });
+    }
+});
+
+// @desc    Review or dispute a multi-tool correlation (append-only audit trail)
+// @route   POST /api/intelligence/investigations/:id/multi-tool-correlations/:correlationId/review
+// @access  Private
+const reviewMultiToolCorrelationEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const { action, note } = req.body || {};
+        const result = await reviewMultiToolCorrelation({
+            investigation,
+            correlationId: req.params.correlationId,
+            action,
+            note,
+            userId: req.user?._id,
+        });
+
+        investigation.relationshipReviews = result.updatedReviews;
+        investigation.markModified("relationshipReviews");
+        await investigation.save();
+
+        res.json({
+            success: true,
+            data: result.correlation,
+            auditRecord: result.auditRecord,
+        });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to review multi-tool correlation",
+        });
+    }
+});
+
 module.exports = {
     getAiStatusEndpoint,
     getUserIntelligenceOverviewEndpoint,
@@ -182,4 +284,7 @@ module.exports = {
     getInvestigationProvenanceEndpoint,
     getInvestigationValidationEndpoint,
     getIntelligenceRelationshipsEndpoint,
+    getMultiToolCorrelationsEndpoint,
+    refreshMultiToolCorrelationsEndpoint,
+    reviewMultiToolCorrelationEndpoint,
 };

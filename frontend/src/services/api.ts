@@ -820,6 +820,37 @@ async resetLabProgress(
     return response.data?.data;
   },
 
+  async getMultiToolCorrelations(
+    id: string,
+    params: { sourceTool?: string; correlationType?: string; limit?: number; offset?: number; useAiExplanations?: boolean } = {}
+  ): Promise<import("../types/intelligenceFoundation").MultiToolCorrelationReport> {
+    requireToken("Please login to load multi-tool correlations.");
+    const response = await apiClient.get(`/intelligence/investigations/${encodeURIComponent(id)}/multi-tool-correlations`, { params });
+    return response.data?.data;
+  },
+
+  async refreshMultiToolCorrelations(
+    id: string,
+    payload: { sourceTool?: string; correlationType?: string; useAiExplanations?: boolean } = {}
+  ): Promise<import("../types/intelligenceFoundation").MultiToolCorrelationReport> {
+    requireToken("Please login to refresh multi-tool correlations.");
+    const response = await apiClient.post(`/intelligence/investigations/${encodeURIComponent(id)}/multi-tool-correlations/refresh`, payload);
+    return response.data?.data;
+  },
+
+  async reviewMultiToolCorrelation(
+    id: string,
+    correlationId: string,
+    payload: { action: import("../types/intelligenceFoundation").MultiToolReviewAction; note?: string }
+  ): Promise<{ data: import("../types/intelligenceFoundation").MultiToolCorrelationItem; auditRecord: any }> {
+    requireToken("Please login to submit correlation review.");
+    const response = await apiClient.post(
+      `/intelligence/investigations/${encodeURIComponent(id)}/multi-tool-correlations/${encodeURIComponent(correlationId)}/review`,
+      payload
+    );
+    return { data: response.data?.data, auditRecord: response.data?.auditRecord };
+  },
+
   async getGuidancePath(id: string, mode?: "beginner" | "analyst"): Promise<any> {
     requireToken("Please login to fetch investigation path.");
     const qs = mode ? `?mode=${encodeURIComponent(mode)}` : "";

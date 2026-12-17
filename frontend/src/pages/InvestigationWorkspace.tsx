@@ -9,6 +9,7 @@ import { ReconnaissanceResultsViewer } from '../components/investigations/Reconn
 import { AttackSurfaceGraph } from '../components/investigation/AttackSurfaceGraph';
 import { InvestigationGraph } from '../components/investigation/InvestigationGraph';
 import { InvestigationRelationships } from '../components/investigation/InvestigationRelationships';
+import { MultiToolCorrelationPanel } from '../components/investigation/MultiToolCorrelationPanel';
 import { InvestigationTimeline } from '../components/investigation/InvestigationTimeline';
 import { InvestigationPathPanel } from '../components/investigation/InvestigationPathPanel';
 import { BeginnerModeBanner } from '../components/investigation/BeginnerModeBanner';
@@ -2247,6 +2248,18 @@ export const InvestigationWorkspace: React.FC = () => {
                     )}
                   </>
                 )}
+
+                {investigation?._id && (
+                  <MultiToolCorrelationPanel
+                    investigationId={investigation._id}
+                    onNavigateToFindings={() => {
+                      setActiveTab('correlated-findings');
+                      if (correlatedFindingsList === null && !isLoadingGenFindings) {
+                        loadCorrelatedFindings(false);
+                      }
+                    }}
+                  />
+                )}
               </div>
             )}
 
@@ -2789,6 +2802,18 @@ export const InvestigationWorkspace: React.FC = () => {
                       );
                     })()}
                   </>
+                )}
+
+                {investigation?._id && (
+                  <MultiToolCorrelationPanel
+                    investigationId={investigation._id}
+                    onNavigateToFindings={() => {
+                      setActiveTab('correlated-findings');
+                      if (correlatedFindingsList === null && !isLoadingGenFindings) {
+                        loadCorrelatedFindings(false);
+                      }
+                    }}
+                  />
                 )}
               </div>
             )}
