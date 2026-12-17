@@ -21,6 +21,9 @@ const {
     indexInvestigationSemanticEndpoint,
     reindexInvestigationSemanticEndpoint,
     getSemanticSearchStatusEndpoint,
+    getSecondOpinionEndpoint,
+    evaluateSecondOpinionEndpoint,
+    reviewSecondOpinionEndpoint,
 } = require("../controllers/intelligenceFoundationController");
 
 router.get("/ai/status", protect, getAiStatusEndpoint);
@@ -42,5 +45,8 @@ router.post("/investigations/:id/semantic-search", protect, semanticSearchEndpoi
 router.post("/investigations/:id/semantic-search/index", protect, indexInvestigationSemanticEndpoint);
 router.post("/investigations/:id/semantic-search/reindex", protect, reindexInvestigationSemanticEndpoint);
 router.get("/investigations/:id/semantic-search/status", protect, getSemanticSearchStatusEndpoint);
+router.get("/investigations/:id/second-opinion", protect, getSecondOpinionEndpoint);
+router.post("/investigations/:id/second-opinion/evaluate", protect, evaluateSecondOpinionEndpoint);
+router.post("/investigations/:id/second-opinion/:findingId/review", protect, reviewSecondOpinionEndpoint);
 
 module.exports = router;

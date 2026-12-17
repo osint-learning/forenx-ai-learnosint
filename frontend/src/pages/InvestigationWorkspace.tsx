@@ -12,6 +12,7 @@ import { InvestigationRelationships } from '../components/investigation/Investig
 import { MultiToolCorrelationPanel } from '../components/investigation/MultiToolCorrelationPanel';
 import { MitreAttackPanel } from '../components/investigation/MitreAttackPanel';
 import { SemanticSearchPanel } from '../components/investigation/SemanticSearchPanel';
+import { SecondOpinionPanel } from '../components/intelligence/SecondOpinionPanel';
 import { InvestigationTimeline } from '../components/investigation/InvestigationTimeline';
 import { InvestigationPathPanel } from '../components/investigation/InvestigationPathPanel';
 import { BeginnerModeBanner } from '../components/investigation/BeginnerModeBanner';
@@ -49,7 +50,7 @@ export const InvestigationWorkspace: React.FC = () => {
   const [error, setError] = useState<string>('');
 
   // Active side-panel tab
-  const [activeTab, setActiveTab] = useState<'mentor' | 'findings' | 'evidence' | 'tools' | 'timeline' | 'correlation' | 'risk' | 'correlated-findings' | 'attack-surface' | 'investigation-graph' | 'relationships' | 'guided-path' | 'mitre-attack' | 'semantic-search'>('mentor');
+  const [activeTab, setActiveTab] = useState<'mentor' | 'findings' | 'evidence' | 'tools' | 'timeline' | 'correlation' | 'risk' | 'correlated-findings' | 'attack-surface' | 'investigation-graph' | 'relationships' | 'guided-path' | 'mitre-attack' | 'semantic-search' | 'second-opinion'>('mentor');
   const [experienceLevel, setExperienceLevel] = useState<'beginner' | 'analyst'>('beginner');
   const [isUpdatingMode, setIsUpdatingMode] = useState<boolean>(false);
   const [modeFeedback, setModeFeedback] = useState<string | null>(null);
@@ -1969,6 +1970,17 @@ export const InvestigationWorkspace: React.FC = () => {
               </button>
 
               <button
+                onClick={() => setActiveTab('second-opinion')}
+                className={`py-1.5 px-2 rounded text-center transition-all cursor-pointer font-bold ${
+                  activeTab === 'second-opinion'
+                    ? 'bg-emerald-500/20 text-[#00ff99] border border-[#00ff99]/40'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                SECOND OPINION
+              </button>
+
+              <button
                 onClick={() => {
                   setActiveTab('guided-path');
                   if (!isLoadingGuidancePath) {
@@ -2284,6 +2296,25 @@ export const InvestigationWorkspace: React.FC = () => {
                     }}
                   />
                 )}
+              </div>
+            )}
+
+            {/* TAB CONTENT: SECOND OPINION */}
+            {activeTab === 'second-opinion' && investigation?._id && (
+              <div className="max-h-[580px] overflow-y-auto pr-1">
+                <SecondOpinionPanel
+                  investigationId={investigation._id}
+                  onNavigateTab={(tab) => {
+                    if (tab === 'correlated-findings') {
+                      setActiveTab('correlated-findings');
+                      if (correlatedFindingsList === null && !isLoadingGenFindings) {
+                        loadCorrelatedFindings(false);
+                      }
+                    } else {
+                      setActiveTab(tab);
+                    }
+                  }}
+                />
               </div>
             )}
 

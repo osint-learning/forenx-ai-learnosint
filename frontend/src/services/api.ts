@@ -940,6 +940,44 @@ async resetLabProgress(
     return response.data?.data;
   },
 
+  async getSecondOpinion(
+    id: string,
+    params: { findingId?: string; verdict?: string; useAi?: boolean; includeSemanticSearch?: boolean } = {}
+  ): Promise<import("../types/secondOpinion").SecondOpinionReport> {
+    requireToken("Please login to load second-opinion validation.");
+    const response = await apiClient.get(`/intelligence/investigations/${encodeURIComponent(id)}/second-opinion`, {
+      params,
+      timeout: params.useAi ? 60000 : 20000,
+    });
+    return response.data?.data;
+  },
+
+  async evaluateSecondOpinion(
+    id: string,
+    payload: { findingId?: string; verdict?: string; useAi?: boolean; includeSemanticSearch?: boolean } = {}
+  ): Promise<import("../types/secondOpinion").SecondOpinionReport> {
+    requireToken("Please login to run second-opinion evaluation.");
+    const response = await apiClient.post(
+      `/intelligence/investigations/${encodeURIComponent(id)}/second-opinion/evaluate`,
+      payload,
+      { timeout: payload.useAi ? 60000 : 25000 }
+    );
+    return response.data?.data;
+  },
+
+  async reviewSecondOpinion(
+    id: string,
+    findingId: string,
+    payload: { action: import("../types/secondOpinion").SecondOpinionReviewAction; note?: string }
+  ): Promise<{ data: import("../types/secondOpinion").SecondOpinionAssessment; auditRecord: import("../types/secondOpinion").SecondOpinionAuditEntry }> {
+    requireToken("Please login to submit second-opinion review.");
+    const response = await apiClient.post(
+      `/intelligence/investigations/${encodeURIComponent(id)}/second-opinion/${encodeURIComponent(findingId)}/review`,
+      payload
+    );
+    return { data: response.data?.data, auditRecord: response.data?.auditRecord };
+  },
+
   async getGuidancePath(id: string, mode?: "beginner" | "analyst"): Promise<any> {
     requireToken("Please login to fetch investigation path.");
     const qs = mode ? `?mode=${encodeURIComponent(mode)}` : "";

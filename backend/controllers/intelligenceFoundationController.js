@@ -47,6 +47,10 @@ const {
 const {
     searchInvestigationSemantics,
 } = require("../services/intelligence/search/semanticSearchService");
+const {
+    evaluateSecondOpinion,
+    reviewSecondOpinion,
+} = require("../services/intelligence/secondOpinion/secondOpinionService");
 
 // @desc    Check AI provider and configured model availability
 // @route   GET /api/intelligence/ai/status
@@ -494,6 +498,82 @@ const getSemanticSearchStatusEndpoint = asyncHandler(async (req, res) => {
     }
 });
 
+// @desc    Get XAI + OSINT Second-Opinion assessments and review history
+// @route   GET /api/intelligence/investigations/:id/second-opinion
+// @access  Private
+const getSecondOpinionEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const report = await evaluateSecondOpinion(investigation, {
+            findingId: req.query.findingId,
+            verdict: req.query.verdict,
+            useAi: req.query.useAi === "true",
+            includeSemanticSearch: req.query.includeSemanticSearch === "true",
+        });
+        res.json({ success: true, data: report });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to retrieve second-opinion assessments",
+        });
+    }
+});
+
+// @desc    Run XAI + OSINT Second-Opinion validation engine
+// @route   POST /api/intelligence/investigations/:id/second-opinion/evaluate
+// @access  Private
+const evaluateSecondOpinionEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const body = req.body || {};
+        const report = await evaluateSecondOpinion(investigation, {
+            findingId: body.findingId || req.query.findingId,
+            verdict: body.verdict || req.query.verdict,
+            useAi: Boolean(body.useAi),
+            includeSemanticSearch: Boolean(body.includeSemanticSearch),
+            skipCache: true,
+        });
+        res.json({ success: true, data: report });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to evaluate second-opinion validation",
+        });
+    }
+});
+
+// @desc    Submit analyst review on a second-opinion assessment (append-only)
+// @route   POST /api/intelligence/investigations/:id/second-opinion/:findingId/review
+// @access  Private
+const reviewSecondOpinionEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const { action, note } = req.body || {};
+        const result = await reviewSecondOpinion({
+            investigation,
+            findingId: req.params.findingId,
+            action,
+            note,
+            userId: req.user?._id,
+        });
+
+        investigation.relationshipReviews = result.updatedReviews;
+        investigation.markModified("relationshipReviews");
+        await investigation.save();
+
+        res.json({
+            success: true,
+            data: result.assessment,
+            auditRecord: result.auditRecord,
+        });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to save second-opinion review",
+        });
+    }
+});
+
 module.exports = {
     getAiStatusEndpoint,
     getUserIntelligenceOverviewEndpoint,
@@ -514,4 +594,7 @@ module.exports = {
     indexInvestigationSemanticEndpoint,
     reindexInvestigationSemanticEndpoint,
     getSemanticSearchStatusEndpoint,
+    getSecondOpinionEndpoint,
+    evaluateSecondOpinionEndpoint,
+    reviewSecondOpinionEndpoint,
 };
