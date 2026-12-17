@@ -1099,6 +1099,29 @@ async resetLabProgress(
     return response.data?.data;
   },
 
+  async getCryptoInventory(
+    id: string
+  ): Promise<import("../types/quantumSecurity").CryptoInventoryResponse> {
+    requireToken("Please login to load cryptographic inventory.");
+    const response = await apiClient.get(
+      `/intelligence/investigations/${encodeURIComponent(id)}/quantum-security/inventory`,
+      { timeout: 15000 }
+    );
+    return response.data?.data;
+  },
+
+  async getCryptoAlgorithms(
+    id: string,
+    params: { family?: string; classification?: string; q?: string } = {}
+  ): Promise<import("../types/quantumSecurity").CryptoAlgorithmRegistryResponse> {
+    requireToken("Please login to load cryptographic algorithm registry.");
+    const response = await apiClient.get(
+      `/intelligence/investigations/${encodeURIComponent(id)}/quantum-security/algorithms`,
+      { params, timeout: 15000 }
+    );
+    return response.data?.data;
+  },
+
   async getGuidancePath(id: string, mode?: "beginner" | "analyst"): Promise<any> {
     requireToken("Please login to fetch investigation path.");
     const qs = mode ? `?mode=${encodeURIComponent(mode)}` : "";

@@ -58,6 +58,10 @@ const {
     getUnifiedIntelligenceStatus,
 } = require("../services/intelligence/unifiedIntelligenceService");
 const {
+    getCryptographicInventory,
+    getAlgorithmRegistryCatalog,
+} = require("../services/intelligence/quantumSecurity/quantumSecurityService");
+const {
     evaluateSecondOpinion,
     reviewSecondOpinion,
 } = require("../services/intelligence/secondOpinion/secondOpinionService");
@@ -777,6 +781,42 @@ const getUnifiedIntelligenceStatusEndpoint = asyncHandler(async (req, res) => {
     }
 });
 
+// @desc    Retrieve Phase 1 Quantum Security cryptographic inventory for an owned investigation
+// @route   GET /api/intelligence/investigations/:id/quantum-security/inventory
+// @access  Private
+const getCryptoInventoryEndpoint = asyncHandler(async (req, res) => {
+    try {
+        const investigation = await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const inventory = getCryptographicInventory(investigation);
+        res.json({ success: true, data: inventory });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to retrieve cryptographic inventory",
+        });
+    }
+});
+
+// @desc    Retrieve Quantum Security classical & post-quantum algorithm registry
+// @route   GET /api/intelligence/investigations/:id/quantum-security/algorithms
+// @access  Private
+const getCryptoAlgorithmsEndpoint = asyncHandler(async (req, res) => {
+    try {
+        await loadOwnedInvestigation(req.params.id, req.user?._id);
+        const catalog = getAlgorithmRegistryCatalog({
+            family: req.query.family,
+            classification: req.query.classification,
+            q: req.query.q,
+        });
+        res.json({ success: true, data: catalog });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({
+            success: false,
+            message: err.message || "Failed to retrieve algorithm registry",
+        });
+    }
+});
+
 module.exports = {
     getAiStatusEndpoint,
     getUserIntelligenceOverviewEndpoint,
@@ -809,4 +849,6 @@ module.exports = {
     getUnifiedIntelligenceEndpoint,
     refreshUnifiedIntelligenceEndpoint,
     getUnifiedIntelligenceStatusEndpoint,
+    getCryptoInventoryEndpoint,
+    getCryptoAlgorithmsEndpoint,
 };
