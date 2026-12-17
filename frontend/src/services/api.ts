@@ -774,6 +774,52 @@ async resetLabProgress(
     return { filename: safeFilename };
   },
 
+  async getIntelligenceAiStatus(): Promise<any> {
+    requireToken("Please login to check AI provider status.");
+    const response = await apiClient.get(`/intelligence/ai/status`);
+    return response.data?.data;
+  },
+
+  async getNormalizedIntelligence(
+    id: string,
+    params: { recordType?: string; page?: number; limit?: number } = {}
+  ): Promise<any> {
+    requireToken("Please login to load normalized intelligence.");
+    const response = await apiClient.get(`/intelligence/investigations/${encodeURIComponent(id)}/normalized`, { params });
+    return response.data?.data;
+  },
+
+  async getInvestigationIntelligenceContext(
+    id: string,
+    params: { limit?: number; offset?: number } = {}
+  ): Promise<any> {
+    requireToken("Please login to load investigation context.");
+    const response = await apiClient.get(`/intelligence/investigations/${encodeURIComponent(id)}/context`, { params });
+    return response.data?.data;
+  },
+
+  async getInvestigationProvenance(id: string, recordType?: string): Promise<any> {
+    requireToken("Please login to load provenance metadata.");
+    const response = await apiClient.get(`/intelligence/investigations/${encodeURIComponent(id)}/provenance`, {
+      params: recordType ? { recordType } : undefined,
+    });
+    return response.data?.data;
+  },
+
+  async getInvestigationValidation(id: string, recordType?: string): Promise<any> {
+    requireToken("Please login to load validation metadata.");
+    const response = await apiClient.get(`/intelligence/investigations/${encodeURIComponent(id)}/validation`, {
+      params: recordType ? { recordType } : undefined,
+    });
+    return response.data?.data;
+  },
+
+  async getUnifiedRelationshipContracts(id: string, params: Record<string, string> = {}): Promise<any> {
+    requireToken("Please login to load relationship contracts.");
+    const response = await apiClient.get(`/intelligence/investigations/${encodeURIComponent(id)}/relationships`, { params });
+    return response.data?.data;
+  },
+
   async getGuidancePath(id: string, mode?: "beginner" | "analyst"): Promise<any> {
     requireToken("Please login to fetch investigation path.");
     const qs = mode ? `?mode=${encodeURIComponent(mode)}` : "";

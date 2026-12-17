@@ -174,9 +174,59 @@ const askOllama = async (
     }
 };
 
+function getAiConfiguration() {
+    return {
+        provider: "ollama",
+        baseUrl: OLLAMA_URL,
+        model: OLLAMA_MODEL,
+    };
+}
+
+async function checkOllamaAvailability(options = {}) {
+    const startTime = Date.now();
+    const timeout = Number(options.timeout) > 0 ? Number(options.timeout) : 3500;
+    const targetModel = options.model || OLLAMA_MODEL;
+
+    try {
+        const res = await axios.get(`${OLLAMA_URL}/api/tags`, { timeout });
+        const models = Array.isArray(res.data?.models)
+            ? res.data.models.map((m) => m?.name).filter(Boolean)
+            : [];
+        const modelAvailable = models.some(
+            (name) => name === targetModel || name.startsWith(`${targetModel}:`)
+        );
+
+        return {
+            available: true,
+            provider: "ollama",
+            configuredModel: targetModel,
+            modelAvailable,
+            availableModels: models,
+            checkedAt: new Date().toISOString(),
+            durationMs: Date.now() - startTime,
+            errorCategory: null,
+        };
+    } catch (error) {
+        const isTimeout = error.code === "ECONNABORTED" || /timeout/i.test(error.message || "");
+        return {
+            available: false,
+            provider: "ollama",
+            configuredModel: targetModel,
+            modelAvailable: false,
+            availableModels: [],
+            checkedAt: new Date().toISOString(),
+            durationMs: Date.now() - startTime,
+            errorCategory: isTimeout ? "TIMEOUT" : "UNAVAILABLE",
+            message: error.message || "Ollama service unavailable",
+        };
+    }
+}
+
 module.exports = {
     askOllama,
     normalizeAiResponse,
+    getAiConfiguration,
+    checkOllamaAvailability,
     FORENX_SYSTEM_PROMPT,
     RECOMMENDATION_SYSTEM_PROMPT
 };
