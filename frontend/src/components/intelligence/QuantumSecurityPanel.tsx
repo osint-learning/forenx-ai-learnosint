@@ -21,7 +21,10 @@ import type {
     CryptoInventoryStatus,
     CryptoObservation,
     CryptoTrustClassification,
+    UnifiedQuantumSecurityBundle,
 } from "../../types/quantumSecurity";
+import { QuantumAssessmentTabs } from "./quantum/QuantumAssessmentTabs";
+import { QuantumCryptoOperationsTabs } from "./quantum/QuantumCryptoOperationsTabs";
 
 interface Props {
     investigationId: string;
@@ -50,6 +53,10 @@ const PQC_GROUPS = [
 
 export const QuantumSecurityPanel: React.FC<Props> = ({ investigationId }) => {
     const [inventory, setInventory] = useState<CryptoInventoryResponse | null>(null);
+    const [bundle, setBundle] = useState<UnifiedQuantumSecurityBundle | null>(null);
+    const [activeSubTab, setActiveSubTab] = useState<
+        "inventory" | "vulnerabilities" | "readiness" | "risk" | "signatures" | "protection" | "reports"
+    >("inventory");
     const [categorized, setCategorized] = useState<CryptoCategorizedDetections | null>(null);
     const [registry, setRegistry] = useState<CryptoAlgorithmRegistryResponse | null>(null);
     const [loading, setLoading] = useState<boolean>(true);
@@ -100,17 +107,33 @@ export const QuantumSecurityPanel: React.FC<Props> = ({ investigationId }) => {
         );
     }, []);
 
+    const refreshUnifiedBundle = useCallback(async () => {
+        try {
+            const unifiedData = await OsintService.getUnifiedQuantumBundle(investigationId);
+            setBundle(unifiedData);
+            applyInventoryPayload(unifiedData.inventory, unifiedData.categorizedDetections);
+        } catch {
+            // Non-blocking if unified endpoint is unavailable
+        }
+    }, [investigationId, applyInventoryPayload]);
+
     const loadData = useCallback(async () => {
         const seq = ++reqSeqRef.current;
         setLoading(true);
         setError(null);
         try {
-            const [invData, regData] = await Promise.all([
+            const [invData, regData, unifiedData] = await Promise.all([
                 OsintService.getCryptoInventory(investigationId),
                 OsintService.getCryptoAlgorithms(investigationId),
+                OsintService.getUnifiedQuantumBundle(investigationId).catch(() => null),
             ]);
             if (seq !== reqSeqRef.current) return;
-            applyInventoryPayload(invData);
+            if (unifiedData) {
+                setBundle(unifiedData);
+                applyInventoryPayload(unifiedData.inventory, unifiedData.categorizedDetections);
+            } else {
+                applyInventoryPayload(invData);
+            }
             setRegistry(regData);
         } catch (err: any) {
             if (seq !== reqSeqRef.current) return;
@@ -298,8 +321,59 @@ export const QuantumSecurityPanel: React.FC<Props> = ({ investigationId }) => {
                         </div>
                     </div>
                 )}
+
+                {/* Quantum Security Sub-Navigation (Phases 1-8) */}
+                <div className="flex flex-wrap gap-1.5 pt-1 border-t border-white/10">
+                    {(
+                        [
+                            { id: "inventory", label: "Inventory & Detection" },
+                            { id: "vulnerabilities", label: "Vulnerabilities" },
+                            { id: "readiness", label: "PQC Readiness" },
+                            { id: "risk", label: "Quantum Risk & HNDL" },
+                            { id: "signatures", label: "ML-DSA Signatures" },
+                            { id: "protection", label: "Evidence Protection" },
+                            { id: "reports", label: "Reports & AI" },
+                        ] as const
+                    ).map((t) => (
+                        <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => setActiveSubTab(t.id)}
+                            className={`px-2.5 py-1 rounded text-[10px] font-bold border transition-all cursor-pointer ${
+                                activeSubTab === t.id
+                                    ? "border-[#7efeff]/60 bg-cyan-950/40 text-[#7efeff]"
+                                    : "border-white/10 bg-black/30 text-slate-400 hover:text-white"
+                            }`}
+                        >
+                            {t.label}
+                        </button>
+                    ))}
+                </div>
             </div>
 
+            {activeSubTab !== "inventory" && (activeSubTab === "vulnerabilities" || activeSubTab === "readiness" || activeSubTab === "risk") && (
+                <QuantumAssessmentTabs
+                    subTab={activeSubTab}
+                    vulnerabilities={bundle?.vulnerabilities || null}
+                    readiness={bundle?.readiness || null}
+                    risk={bundle?.risk || null}
+                />
+            )}
+
+            {activeSubTab !== "inventory" && (activeSubTab === "signatures" || activeSubTab === "protection" || activeSubTab === "reports") && (
+                <QuantumCryptoOperationsTabs
+                    investigationId={investigationId}
+                    subTab={activeSubTab}
+                    mldsaKeys={bundle?.signatures?.activeKeys || []}
+                    signatures={bundle?.signatures?.records || []}
+                    mlkemKeys={bundle?.evidenceProtection?.activeKeys || []}
+                    protectedRecords={bundle?.evidenceProtection?.protectedRecords || []}
+                    onRefreshBundle={refreshUnifiedBundle}
+                />
+            )}
+
+            {activeSubTab === "inventory" && (
+                <>
             {/* TLS & Certificate Categorized Detection Cards */}
             {inventory && categorized && inventory.inventoryStatus !== "NOT_AVAILABLE" && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
@@ -762,6 +836,8 @@ export const QuantumSecurityPanel: React.FC<Props> = ({ investigationId }) => {
                         </div>
                     )}
                 </div>
+            )}
+                </>
             )}
         </div>
     );

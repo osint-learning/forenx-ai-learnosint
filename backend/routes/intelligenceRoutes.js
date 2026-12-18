@@ -37,6 +37,26 @@ const {
     detectCryptoAlgorithmsEndpoint,
     getCryptoAlgorithmsEndpoint,
 } = require("../controllers/intelligenceFoundationController");
+const {
+    getQuantumVulnerabilitiesEndpoint,
+    getPqcReadinessEndpoint,
+    getQuantumRiskEndpoint,
+    listMlDsaKeysEndpoint,
+    generateMlDsaKeyEndpoint,
+    listInvestigationSignaturesEndpoint,
+    signInvestigationArtifactEndpoint,
+    verifyInvestigationSignatureEndpoint,
+    listMlKemKeysEndpoint,
+    generateMlKemKeyEndpoint,
+    listProtectedEvidenceEndpoint,
+    encryptEvidenceEndpoint,
+    decryptEvidenceEndpoint,
+    rotateProtectedEvidenceKeyEndpoint,
+    getUnifiedQuantumBundleEndpoint,
+    explainQuantumSecurityEndpoint,
+    exportQuantumReportJsonEndpoint,
+    exportQuantumReportPdfEndpoint,
+} = require("../controllers/quantumSecurityController");
 
 router.get("/ai/status", protect, getAiStatusEndpoint);
 router.get("/overview", protect, getUserIntelligenceOverviewEndpoint);
@@ -72,5 +92,28 @@ router.get("/investigations/:id/unified/status", protect, getUnifiedIntelligence
 router.get("/investigations/:id/quantum-security/inventory", protect, getCryptoInventoryEndpoint);
 router.post("/investigations/:id/quantum-security/detect", protect, detectCryptoAlgorithmsEndpoint);
 router.get("/investigations/:id/quantum-security/algorithms", protect, getCryptoAlgorithmsEndpoint);
+
+// Quantum Security Phases 3-8
+router.get("/investigations/:id/quantum-security/vulnerabilities", protect, getQuantumVulnerabilitiesEndpoint);
+router.get("/investigations/:id/quantum-security/readiness", protect, getPqcReadinessEndpoint);
+router.get("/investigations/:id/quantum-security/risk", protect, getQuantumRiskEndpoint);
+
+router.get("/quantum-security/keys/mldsa", protect, listMlDsaKeysEndpoint);
+router.post("/quantum-security/keys/mldsa", protect, generateMlDsaKeyEndpoint);
+router.get("/investigations/:id/quantum-security/signatures", protect, listInvestigationSignaturesEndpoint);
+router.post("/investigations/:id/quantum-security/signatures/sign", protect, signInvestigationArtifactEndpoint);
+router.post("/investigations/:id/quantum-security/signatures/:signatureId/verify", protect, verifyInvestigationSignatureEndpoint);
+
+router.get("/quantum-security/keys/mlkem", protect, listMlKemKeysEndpoint);
+router.post("/quantum-security/keys/mlkem", protect, generateMlKemKeyEndpoint);
+router.get("/investigations/:id/quantum-security/evidence-protection", protect, listProtectedEvidenceEndpoint);
+router.post("/investigations/:id/quantum-security/evidence-protection/encrypt", protect, encryptEvidenceEndpoint);
+router.post("/investigations/:id/quantum-security/evidence-protection/:protectionId/decrypt", protect, decryptEvidenceEndpoint);
+router.post("/investigations/:id/quantum-security/evidence-protection/:protectionId/rotate", protect, rotateProtectedEvidenceKeyEndpoint);
+
+router.get("/investigations/:id/quantum-security/unified", protect, getUnifiedQuantumBundleEndpoint);
+router.post("/investigations/:id/quantum-security/explain", protect, explainQuantumSecurityEndpoint);
+router.get("/investigations/:id/quantum-security/report/json", protect, exportQuantumReportJsonEndpoint);
+router.get("/investigations/:id/quantum-security/report/pdf", protect, exportQuantumReportPdfEndpoint);
 
 module.exports = router;

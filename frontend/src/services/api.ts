@@ -1122,6 +1122,117 @@ async resetLabProgress(
     return response.data?.data;
   },
 
+  async getUnifiedQuantumBundle(
+    id: string
+  ): Promise<import("../types/quantumSecurity").UnifiedQuantumSecurityBundle> {
+    requireToken("Please login to load Quantum Security intelligence.");
+    const response = await apiClient.get(
+      `/intelligence/investigations/${encodeURIComponent(id)}/quantum-security/unified`,
+      { timeout: 20000 }
+    );
+    return response.data?.data;
+  },
+
+  async generateMlDsaKey(algorithm = "ML-DSA-65", rotate = false): Promise<import("../types/quantumSecurity").QuantumKeyMetadata> {
+    requireToken("Please login to manage ML-DSA keys.");
+    const response = await apiClient.post("/intelligence/quantum-security/keys/mldsa", { algorithm, rotate }, { timeout: 15000 });
+    return response.data?.data;
+  },
+
+  async signQuantumArtifact(
+    id: string,
+    artifactType = "quantum_security_report"
+  ): Promise<import("../types/quantumSecurity").QuantumSignatureRecordItem> {
+    requireToken("Please login to sign investigation artifacts.");
+    const response = await apiClient.post(
+      `/intelligence/investigations/${encodeURIComponent(id)}/quantum-security/signatures/sign`,
+      { artifactType },
+      { timeout: 15000 }
+    );
+    return response.data?.data;
+  },
+
+  async verifyQuantumSignature(
+    id: string,
+    signatureId: string
+  ): Promise<{ signatureId: string; valid: boolean; algorithm: string; objectHashSha256: string; verifiedAt: string; disclaimer: string }> {
+    requireToken("Please login to verify signatures.");
+    const response = await apiClient.post(
+      `/intelligence/investigations/${encodeURIComponent(id)}/quantum-security/signatures/${encodeURIComponent(signatureId)}/verify`,
+      {},
+      { timeout: 15000 }
+    );
+    return response.data?.data;
+  },
+
+  async generateMlKemKey(algorithm = "ML-KEM-768", rotate = false): Promise<import("../types/quantumSecurity").QuantumKeyMetadata> {
+    requireToken("Please login to manage ML-KEM keys.");
+    const response = await apiClient.post("/intelligence/quantum-security/keys/mlkem", { algorithm, rotate }, { timeout: 15000 });
+    return response.data?.data;
+  },
+
+  async encryptQuantumEvidence(
+    id: string,
+    evidenceLabel: string,
+    evidencePayload: unknown
+  ): Promise<import("../types/quantumSecurity").QuantumProtectedEvidenceItem> {
+    requireToken("Please login to protect evidence.");
+    const response = await apiClient.post(
+      `/intelligence/investigations/${encodeURIComponent(id)}/quantum-security/evidence-protection/encrypt`,
+      { evidenceLabel, evidencePayload },
+      { timeout: 15000 }
+    );
+    return response.data?.data;
+  },
+
+  async decryptQuantumEvidence(
+    id: string,
+    protectionId: string
+  ): Promise<{ protectionId: string; evidenceLabel: string; plaintextPayload: unknown; integrityVerified: boolean; kemAlgorithm: string; aeadAlgorithm: string }> {
+    requireToken("Please login to decrypt evidence.");
+    const response = await apiClient.post(
+      `/intelligence/investigations/${encodeURIComponent(id)}/quantum-security/evidence-protection/${encodeURIComponent(protectionId)}/decrypt`,
+      {},
+      { timeout: 15000 }
+    );
+    return response.data?.data;
+  },
+
+  async rotateProtectedEvidenceKey(
+    id: string,
+    protectionId: string
+  ): Promise<import("../types/quantumSecurity").QuantumProtectedEvidenceItem> {
+    requireToken("Please login to rotate evidence encryption key.");
+    const response = await apiClient.post(
+      `/intelligence/investigations/${encodeURIComponent(id)}/quantum-security/evidence-protection/${encodeURIComponent(protectionId)}/rotate`,
+      {},
+      { timeout: 15000 }
+    );
+    return response.data?.data;
+  },
+
+  async explainQuantumSecurity(
+    id: string,
+    topic = "overview"
+  ): Promise<{ mode: string; classification: string; explanation: string; aiUsed: boolean }> {
+    requireToken("Please login to request Quantum AI explanation.");
+    const response = await apiClient.post(
+      `/intelligence/investigations/${encodeURIComponent(id)}/quantum-security/explain`,
+      { topic },
+      { timeout: 15000 }
+    );
+    return response.data?.data;
+  },
+
+  async downloadQuantumReport(id: string, format: "json" | "pdf"): Promise<Blob> {
+    requireToken("Please login to export Quantum Security report.");
+    const response = await apiClient.get(
+      `/intelligence/investigations/${encodeURIComponent(id)}/quantum-security/report/${format}`,
+      { responseType: "blob", timeout: 20000 }
+    );
+    return response.data;
+  },
+
   async getCryptoAlgorithms(
     id: string,
     params: { family?: string; classification?: string; q?: string } = {}

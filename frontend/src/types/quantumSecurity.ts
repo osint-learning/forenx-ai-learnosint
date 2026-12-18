@@ -52,10 +52,6 @@ export interface CryptoObservation {
     provenance: CryptoProvenance;
 }
 
-export interface CryptoDetectionResponse extends CryptoInventoryResponse {
-    categorizedDetections: CryptoCategorizedDetections;
-}
-
 export interface CryptoUnknownParameter {
     scope: string;
     classification: CryptoTrustClassification;
@@ -142,6 +138,188 @@ export interface CryptoInventoryResponse {
 
 export interface CryptoDetectionResponse extends CryptoInventoryResponse {
     categorizedDetections: CryptoCategorizedDetections;
+}
+
+export type QuantumVulnerabilityStatus =
+    | "QUANTUM_VULNERABLE"
+    | "QUANTUM_RESISTANT_STANDARDIZED"
+    | "QUANTUM_IMPACT_REDUCED"
+    | "LEGACY_WEAK"
+    | "CONDITIONAL"
+    | "UNKNOWN";
+
+export interface QuantumVulnerabilityAssessmentItem {
+    assessmentId: string;
+    observationId: string;
+    algorithmId: string;
+    algorithmName: string;
+    algorithmCategory: string;
+    role: string;
+    keySize: number | null;
+    namedCurve: string | null;
+    quantumStatus: QuantumVulnerabilityStatus;
+    threatModel: string;
+    threatExplanation: string;
+    recommendedAction: string;
+    evidenceReferences: string[];
+    evidenceClassification: CryptoTrustClassification;
+    confidence: CryptoObservationConfidence;
+    assessedAt: string;
+    limitations: string[];
+}
+
+export interface QuantumVulnerabilityReport {
+    investigationId: string | null;
+    target: string | null;
+    inventoryStatus: CryptoInventoryStatus;
+    assessedAt: string;
+    totalAssessed: number;
+    countsByStatus: Record<QuantumVulnerabilityStatus, number>;
+    assessments: QuantumVulnerabilityAssessmentItem[];
+    unknownParameters: CryptoUnknownParameter[];
+    limitations: string[];
+}
+
+export type PqcReadinessStatus =
+    | "PQC_READY"
+    | "PARTIALLY_READY"
+    | "NOT_READY"
+    | "UNKNOWN"
+    | "INSUFFICIENT_EVIDENCE";
+
+export interface PqcMigrationInventoryItem {
+    affectedAlgorithm: string;
+    algorithmId: string;
+    detectionSource: string;
+    currentRole: string;
+    quantumExposure: QuantumVulnerabilityStatus;
+    migrationPriority: string;
+    suggestedReplacementCategory: string;
+    migrationNotes: string;
+    evidenceRef: string | null;
+}
+
+export interface PqcReadinessReport {
+    investigationId: string | null;
+    target: string | null;
+    readinessStatus: PqcReadinessStatus;
+    readinessScore: number | null;
+    assessedAt: string;
+    criteriaSummary: string;
+    coverage: {
+        classicalCount: number;
+        postQuantumCount: number;
+        unknownCount: number;
+        pqcPercentage: number | null;
+    };
+    migrationInventory: PqcMigrationInventoryItem[];
+    missingDataWarnings: string[];
+}
+
+export type QuantumRiskLevel = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "INFORMATIONAL" | "UNKNOWN";
+
+export interface QuantumRiskReport {
+    investigationId: string | null;
+    target: string | null;
+    assessedAt: string;
+    riskLevel: QuantumRiskLevel;
+    dimensions: {
+        inherentExposure: number | null;
+        evidenceConfidence: number | null;
+        migrationReadiness: number | null;
+        overallQuantumRisk: number | null;
+    };
+    hndlExposure: {
+        level: string;
+        applicable: boolean | null;
+        explanation: string;
+        evidenceSupportedConditions: string[];
+        assumptions: string[];
+    };
+    algorithmRisks: Array<{
+        assessmentId: string;
+        algorithmId: string;
+        algorithmName: string;
+        role: string;
+        quantumStatus: QuantumVulnerabilityStatus;
+        riskScore: number | null;
+        riskLevel: QuantumRiskLevel;
+        rationale: string;
+        evidenceReferences: string[];
+        confidence: CryptoObservationConfidence;
+    }>;
+    riskDistribution: Record<QuantumRiskLevel, number>;
+    migrationRoadmap: Array<{
+        step: number;
+        priority: string;
+        affectedAlgorithm: string;
+        currentRole: string;
+        recommendedCategory: string;
+        remediationExplanation: string;
+        dependencyWarnings: string[];
+    }>;
+    scoringRulesSummary: string;
+}
+
+export interface QuantumKeyMetadata {
+    keyId: string;
+    purpose: "ML-DSA" | "ML-KEM";
+    algorithm: string;
+    standard: string;
+    status: "ACTIVE" | "ROTATED" | "REVOKED";
+    publicKeyB64: string;
+    publicKeyFingerprint: string;
+    rotatedFromKeyId: string | null;
+    createdAt: string | null;
+}
+
+export interface QuantumSignatureRecordItem {
+    signatureId: string;
+    artifactType: string;
+    algorithm: string;
+    keyId: string;
+    objectHashSha256: string;
+    signedAt: string;
+    lastVerifiedAt: string | null;
+    lastVerificationValid: boolean | null;
+    disclaimer: string;
+    publicKeyB64?: string;
+    signatureB64?: string;
+    verified?: boolean;
+}
+
+export interface QuantumProtectedEvidenceItem {
+    protectionId: string;
+    evidenceLabel: string;
+    sourceEvidenceId: string | null;
+    provenance: CryptoProvenance | null;
+    kemAlgorithm: string;
+    aeadAlgorithm: string;
+    keyId: string;
+    protectedAt: string;
+    history: Array<{ action: string; keyId: string; at: string }>;
+}
+
+export interface UnifiedQuantumSecurityBundle {
+    investigationId: string | null;
+    target: string | null;
+    generatedAt: string;
+    inventoryStatus: CryptoInventoryStatus;
+    inventory: CryptoInventoryResponse;
+    categorizedDetections: CryptoCategorizedDetections;
+    vulnerabilities: QuantumVulnerabilityReport;
+    readiness: PqcReadinessReport;
+    risk: QuantumRiskReport;
+    signatures: {
+        records: QuantumSignatureRecordItem[];
+        activeKeys: QuantumKeyMetadata[];
+        allKeysCount: number;
+    };
+    evidenceProtection: {
+        protectedRecords: QuantumProtectedEvidenceItem[];
+        activeKeys: QuantumKeyMetadata[];
+        allKeysCount: number;
+    };
 }
 
 export interface CryptoAlgorithmRegistryEntry {

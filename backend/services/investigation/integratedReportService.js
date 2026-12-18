@@ -50,6 +50,10 @@ function classifyAvailability(persistedValue, itemsArray = null) {
 }
 
 const { buildUnifiedIntelligenceReport } = require("../intelligence/unifiedIntelligenceService");
+const { getCryptographicInventory } = require("../intelligence/quantumSecurity/quantumSecurityService");
+const { assessQuantumVulnerabilities } = require("../intelligence/quantumSecurity/assessment/quantumVulnerabilityService");
+const { assessPqcReadiness } = require("../intelligence/quantumSecurity/readiness/pqcReadinessService");
+const { assessQuantumRisk } = require("../intelligence/quantumSecurity/risk/quantumRiskService");
 
 function buildUnifiedReportSection(unified = null) {
     if (!unified || typeof unified !== "object") {
@@ -508,6 +512,31 @@ function buildIntegratedReport(investigation = {}, options = {}) {
         })),
     };
 
+    let quantumSecuritySection = { availability: "Unavailable" };
+    try {
+        const qInv = getCryptographicInventory(inv);
+        const qVuln = assessQuantumVulnerabilities(inv, { inventory: qInv });
+        const qReady = assessPqcReadiness(inv, { inventory: qInv, vulnerabilities: qVuln });
+        const qRisk = assessQuantumRisk(inv, { inventory: qInv, vulnerabilities: qVuln, readiness: qReady });
+        quantumSecuritySection = {
+            availability: qInv.inventoryStatus === "NOT_AVAILABLE" ? "Unavailable" : "Available",
+            inventoryStatus: qInv.inventoryStatus,
+            tlsVersion: qInv.tlsVersion,
+            cipherSuite: qInv.cipherSuite,
+            totalObservations: qInv.observations.length,
+            vulnerableCount: qVuln.countsByStatus.QUANTUM_VULNERABLE,
+            pqcCount: qInv.algorithmClassifications.postQuantumCount,
+            readinessStatus: qReady.readinessStatus,
+            readinessScore: qReady.readinessScore,
+            riskLevel: qRisk.riskLevel,
+            overallQuantumRisk: qRisk.dimensions.overallQuantumRisk,
+            hndlLevel: qRisk.hndlExposure.level,
+            topRoadmap: (qRisk.migrationRoadmap || []).slice(0, 5),
+        };
+    } catch {
+        quantumSecuritySection = { availability: "Unavailable" };
+    }
+
     const reportPayload = {
         schemaVersion: "1.0.0",
         mode,
@@ -526,6 +555,7 @@ function buildIntegratedReport(investigation = {}, options = {}) {
         limitationsAndCompleteness,
         factClassification,
         unifiedIntelligence: buildUnifiedReportSection(options.unifiedIntelligence || null),
+        quantumSecurity: quantumSecuritySection,
     };
 
     reportPayload.deterministicHash = crypto

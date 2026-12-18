@@ -10,6 +10,10 @@ const { buildMitreMappingReport } = require("./mitre/mitreMappingService");
 const { getSemanticIndexStatus } = require("./search/semanticIndexService");
 const { evaluateSecondOpinion } = require("./secondOpinion/secondOpinionService");
 const { buildEntityClusteringReport } = require("./clustering/entityClusteringService");
+const { getCryptographicInventory } = require("./quantumSecurity/quantumSecurityService");
+const { assessQuantumVulnerabilities } = require("./quantumSecurity/assessment/quantumVulnerabilityService");
+const { assessPqcReadiness } = require("./quantumSecurity/readiness/pqcReadinessService");
+const { assessQuantumRisk } = require("./quantumSecurity/risk/quantumRiskService");
 
 const UNIFIED_INTELLIGENCE_VERSION = "1.0.0";
 const UNIFIED_CACHE_TTL_MS = 30000;
@@ -349,6 +353,26 @@ async function buildUnifiedIntelligenceReport(investigation = {}, options = {}) 
         else if (failedCount > 0 || notAvailableCount > 0) overallStatus = MODULE_STATUS.PARTIAL;
 
         const findingCrossReferenceIndex = buildFindingCrossReferenceIndex(inv, moduleResults);
+        let quantumSummary = null;
+        try {
+            const qInv = getCryptographicInventory(inv);
+            const qVuln = assessQuantumVulnerabilities(inv, { inventory: qInv });
+            const qReady = assessPqcReadiness(inv, { inventory: qInv, vulnerabilities: qVuln });
+            const qRisk = assessQuantumRisk(inv, { inventory: qInv, vulnerabilities: qVuln, readiness: qReady });
+            quantumSummary = {
+                inventoryStatus: qInv.inventoryStatus,
+                totalObservations: qInv.observations.length,
+                vulnerableCount: qVuln.countsByStatus.QUANTUM_VULNERABLE,
+                pqcCount: qInv.algorithmClassifications.postQuantumCount,
+                readinessStatus: qReady.readinessStatus,
+                readinessScore: qReady.readinessScore,
+                riskLevel: qRisk.riskLevel,
+                overallQuantumRisk: qRisk.dimensions.overallQuantumRisk,
+                hndlLevel: qRisk.hndlExposure.level,
+            };
+        } catch {
+            quantumSummary = null;
+        }
 
         const result = {
             unifiedVersion: UNIFIED_INTELLIGENCE_VERSION,
@@ -373,6 +397,7 @@ async function buildUnifiedIntelligenceReport(investigation = {}, options = {}) 
                 semanticSearch: moduleResults.semanticSearch?.status || null,
                 secondOpinion: moduleResults.secondOpinion?.summary || null,
                 entityClustering: moduleResults.entityClustering?.summary || null,
+                quantumSecurity: quantumSummary,
             },
             modules: {
                 multiToolCorrelation: moduleResults.multiToolCorrelation || null,
